@@ -250,3 +250,4 @@ Keep contracts, replace runtime:
 1. Spoke polling -> Gmail watch + Pub/Sub.
 2. Apps Script hub compute -> Cloud Run workers.
 3. Reuse event/state schema and dashboard contracts.
+# Escalation-Sentinel
