@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Escalation Sentinel</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=IBM+Plex+Sans+Condensed:wght@400;600&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: radial-gradient(1400px circle at 0% 0%, #2f3e54 0%, #151b26 36%, #0d111a 75%);
+        --surface: rgba(18, 24, 36, 0.84);
+        --surface-soft: rgba(27, 35, 54, 0.8);
+        --text: #eef4ff;
+        --muted: #a8b3c8;
+        --line: rgba(255, 255, 255, 0.12);
+        --accent: #f5b64b;
+        --risk: #ff6b66;
+        --warn: #ff9f52;
+        --ok: #44d59a;
+        --radius: 18px;
+        --shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+      }
+      body.light {
+        --bg: radial-gradient(1200px circle at 0% 0%, #f9fafc 0%, #eff3f8 55%, #e5ebf4 100%);
+        --surface: rgba(255, 255, 255, 0.88);
+        --surface-soft: rgba(244, 247, 252, 0.95);
+        --text: #122033;
+        --muted: #5c6d82;
+        --line: rgba(12, 26, 48, 0.12);
+        --accent: #b87400;
+        --risk: #d73f3a;
+        --warn: #cb6f24;
+        --ok: #0d9b69;
+        --shadow: 0 10px 26px rgba(23, 40, 68, 0.15);
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 20px;
+        font-family: 'IBM Plex Sans Condensed', sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+      }
+      .shell { max-width: 1380px; margin: 0 auto; display: grid; gap: 16px; }
+      .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .brand h1 { margin: 0; font: 800 1.4rem/1 'Sora', sans-serif; letter-spacing: 0.02em; }
+      .brand small { margin-top: 6px; color: var(--muted); display: block; }
+      .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+      .btn {
+        border: 1px solid var(--line);
+        background: var(--surface-soft);
+        color: var(--text);
+        border-radius: 12px;
+        padding: 8px 12px;
+        font: 600 0.85rem/1 'Sora', sans-serif;
+        cursor: pointer;
+      }
+      .kpis { display: grid; grid-template-columns: repeat(8, minmax(140px, 1fr)); gap: 12px; }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 14px;
+        box-shadow: var(--shadow);
+        animation: riseIn 480ms ease both;
+      }
+      .kpi-title { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; }
+      .kpi-value { font: 700 1.8rem/1 'Sora', sans-serif; margin-top: 8px; }
+      .kpi-sub { margin-top: 6px; font-size: 0.82rem; color: var(--muted); }
+      .panel-title { margin: 0 0 10px; font: 700 0.95rem/1.2 'Sora', sans-serif; }
+      .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+      .grid-main { display: grid; grid-template-columns: 2.4fr 1fr; gap: 16px; }
+      .trend { display: flex; gap: 8px; align-items: flex-end; min-height: 130px; }
+      .bar-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+      .bar {
+        width: 100%;
+        border-radius: 8px 8px 4px 4px;
+        background: linear-gradient(180deg, rgba(245, 182, 75, 0.9), rgba(255, 107, 102, 0.7));
+        min-height: 6px;
+        transform-origin: bottom;
+        animation: grow 600ms ease both;
+      }
+      .bar-label { font-size: 0.72rem; color: var(--muted); }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { text-align: left; font-size: 0.84rem; padding: 8px 7px; border-bottom: 1px solid var(--line); }
+      th { color: var(--muted); font-weight: 600; }
+      .badge { padding: 3px 8px; border-radius: 999px; font: 700 0.72rem/1 'Sora', sans-serif; }
+      .badge.escalation { background: rgba(255, 107, 102, 0.16); color: var(--risk); }
+      .badge.dispute { background: rgba(245, 182, 75, 0.15); color: var(--accent); }
+      .badge.degraded { background: rgba(255, 159, 82, 0.16); color: var(--warn); }
+      .badge.low { background: rgba(255, 159, 82, 0.16); color: var(--warn); }
+      .badge.high { background: rgba(68, 213, 154, 0.16); color: var(--ok); }
+      .timeline { max-height: 540px; overflow: auto; }
+      .timeline-item { border-left: 2px solid var(--line); padding: 6px 0 12px 12px; margin-left: 6px; position: relative; }
+      .timeline-item::before {
+        content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--accent);
+        position: absolute; left: -6px; top: 10px;
+      }
+      .timeline-head { display: flex; justify-content: space-between; gap: 8px; }
+      .timeline-meta { color: var(--muted); font-size: 0.76rem; }
+      .status-row { display: flex; gap: 10px; flex-wrap: wrap; }
+      .pill { border: 1px solid var(--line); border-radius: 999px; padding: 5px 10px; font-size: 0.78rem; background: var(--surface-soft); }
+      .muted { color: var(--muted); }
+      .manager-item { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+      .manager-item:last-child { border-bottom: 0; }
+      .manager-name { font-family: 'Sora', sans-serif; font-size: 0.86rem; }
+      .manager-count { font-weight: 700; }
+      .inline-controls { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+      .inline-controls label { font-size: 0.82rem; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+      @keyframes riseIn { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+      @keyframes grow { from { transform: scaleY(0.1); } to { transform: scaleY(1); } }
+      @media (max-width: 1280px) { .kpis { grid-template-columns: repeat(4, minmax(140px, 1fr)); } }
+      @media (max-width: 1100px) { .grid-main, .grid-2 { grid-template-columns: 1fr; } }
+      @media (max-width: 720px) {
+        body { padding: 12px; }
+        .topbar { flex-direction: column; align-items: flex-start; }
+        .kpis { grid-template-columns: 1fr 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <div class="topbar">
+        <div class="brand">
+          <h1>Escalation Sentinel</h1>
+          <small id="generatedAt">Loading...</small>
+        </div>
+        <div class="actions">
+          <button class="btn" id="themeBtn">Toggle Theme</button>
+          <button class="btn" id="refreshBtn">Refresh</button>
+          <button class="btn" id="tvBtn">TV Mode</button>
+        </div>
+      </div>
+
+      <section class="kpis" id="kpiGrid"></section>
+
+      <section class="grid-2">
+        <article class="card">
+          <h3 class="panel-title">7-Day Signal Trend</h3>
+          <div id="trend" class="trend"></div>
+        </article>
+        <article class="card">
+          <h3 class="panel-title">Risk Per Week (Combined, 8w)</h3>
+          <div id="riskWeek" class="trend"></div>
+        </article>
+      </section>
+
+      <section class="grid-2">
+        <article class="card">
+          <h3 class="panel-title">Risk Per Manager (Combined, Unique Incidents)</h3>
+          <div id="riskManager"></div>
+        </article>
+        <article class="card">
+          <h3 class="panel-title">Operational Status</h3>
+          <div class="status-row" id="statusRow"></div>
+        </article>
+      </section>
+
+      <section class="grid-main">
+        <article class="card">
+          <h3 class="panel-title">Active Incidents</h3>
+          <div class="inline-controls">
+            <label><input type="checkbox" id="lowFilter" /> Show low-confidence only</label>
+          </div>
+          <div style="overflow:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Mailbox</th>
+                  <th>Manager</th>
+                  <th>Subject</th>
+                  <th>State</th>
+                  <th>Confidence</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="incidentRows"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="card">
+          <h3 class="panel-title">Timeline</h3>
+          <div id="timeline" class="timeline"></div>
+        </article>
+      </section>
+    </div>
+
+    <script>
+      const BOOT = <?!= JSON.stringify(dashboardConfig) ?>;
+      const AUTO_REFRESH_MS = (BOOT.pollMinutes || 5) * 60 * 1000;
+      const state = { tv: false, lowOnly: false, data: null };
+
+      function formatNumber(v) { return Number(v || 0).toLocaleString(); }
+      function formatDuration(ms) { const m = Math.round((Number(ms || 0) / 1000) / 60); return m ? `${m}m` : '-'; }
+      function esc(v) {
+        return (v || '').toString().replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+      }
+      function relative(iso) { const dt = new Date(iso); return isNaN(dt.getTime()) ? '-' : dt.toLocaleString(); }
+
+      function setKpis(k) {
+        const cards = [
+          {title: 'Escalations Today', value: formatNumber(k.escalations_today), sub: 'Highest-risk signals'},
+          {title: 'Disputes Today', value: formatNumber(k.disputes_today), sub: 'Confirmed disputes'},
+          {title: 'Revenue-Risk Open', value: formatNumber(k.revenue_risk_open), sub: 'Open dispute+escalation'},
+          {title: 'Median Detect->Chat', value: formatDuration(k.median_detect_to_chat_ms), sub: 'Alert latency'},
+          {title: 'Ignored (24h)', value: formatNumber(k.ignored_24h), sub: `Degraded: ${formatNumber(k.degraded_24h)}`},
+          {title: 'Low Confidence (24h)', value: formatNumber(k.low_confidence_24h), sub: 'Fallback without To/Cc'},
+          {title: 'Top Manager (8w)', value: formatNumber(k.top_manager_risk_8w), sub: k.top_manager_name_8w || 'Unassigned'},
+          {title: 'Unassigned Risk (8w)', value: formatNumber(k.unassigned_risk_8w), sub: 'Needs mapping'}
+        ];
+
+        document.getElementById('kpiGrid').innerHTML = cards.map((c, i) => `
+          <article class="card" style="animation-delay:${i * 70}ms">
+            <div class="kpi-title">${esc(c.title)}</div>
+            <div class="kpi-value">${esc(c.value)}</div>
+            <div class="kpi-sub">${esc(c.sub)}</div>
+          </article>
+        `).join('');
+      }
+
+      function drawBars(targetId, rows, keyLabel, keyValue, titleFn) {
+        const root = document.getElementById(targetId);
+        if (!rows.length) {
+          root.innerHTML = '<span class="muted">No data.</span>';
+          return;
+        }
+        const max = Math.max(1, ...rows.map(r => Number(r[keyValue] || 0)));
+        root.innerHTML = rows.map(r => {
+          const v = Number(r[keyValue] || 0);
+          const h = Math.max(6, Math.round((v / max) * 110));
+          return `
+            <div class="bar-wrap">
+              <div class="bar" style="height:${h}px" title="${esc(titleFn(r))}"></div>
+              <div class="bar-label">${esc(r[keyLabel])}</div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function setTrend(rows) {
+        const withTotal = (rows || []).map(r => Object.assign({}, r, { total: Number(r.disputes || 0) + Number(r.escalations || 0) }));
+        drawBars('trend', withTotal, 'date', 'total', r => `${r.date} | D:${r.disputes} E:${r.escalations}`);
+      }
+
+      function setRiskPerWeek(rows) {
+        drawBars('riskWeek', rows, 'week_key', 'count', r => `${r.week_key} | ${r.count}`);
+      }
+
+      function setRiskPerManager(rows) {
+        const root = document.getElementById('riskManager');
+        root.innerHTML = rows.slice(0, 12).map(r => `
+          <div class="manager-item">
+            <div>
+              <div class="manager-name">${esc(r.manager_name || 'Unassigned')}</div>
+              <div class="muted">${esc(r.manager_email || 'unassigned@local')}</div>
+            </div>
+            <div class="manager-count">${esc(formatNumber(r.count))}</div>
+          </div>
+        `).join('') || '<div class="muted">No manager risk yet.</div>';
+      }
+
+      function currentIncidentRows() {
+        const rows = (state.data?.active_incidents || []);
+        if (!state.lowOnly) return rows;
+        return rows.filter(r => (r.recipient_confidence || '').toLowerCase() === 'low');
+      }
+
+      function currentTimelineRows() {
+        const rows = (state.data?.timeline || []);
+        if (!state.lowOnly) return rows;
+        return rows.filter(r => (r.recipient_confidence || '').toLowerCase() === 'low');
+      }
+
+      function setActiveIncidents(rows) {
+        const body = document.getElementById('incidentRows');
+        body.innerHTML = rows.map(r => {
+          const stateClass = r.state === 'escalation' ? 'escalation' : 'dispute';
+          const confClass = r.recipient_confidence === 'low' ? 'low' : 'high';
+          return `
+            <tr>
+              <td>${esc(relative(r.alerted_at))}</td>
+              <td>${esc(r.mailbox_id)}</td>
+              <td>${esc(r.manager_name || 'Unassigned')}</td>
+              <td>${esc(r.subject)}</td>
+              <td><span class="badge ${stateClass}">${esc((r.state || '').toUpperCase())}</span></td>
+              <td><span class="badge ${confClass}">${esc((r.recipient_confidence || 'none').toUpperCase())}</span></td>
+              <td>${esc(r.status || '')}</td>
+            </tr>
+          `;
+        }).join('') || '<tr><td colspan="7" class="muted">No incidents for selected filter.</td></tr>';
+      }
+
+      function setTimeline(rows) {
+        const root = document.getElementById('timeline');
+        root.innerHTML = rows.map(r => {
+          const state = (r.state || '').toUpperCase() || 'NONE';
+          const badge = state === 'ESCALATION' ? 'escalation' : 'dispute';
+          const conf = (r.recipient_confidence || 'none').toUpperCase();
+          const degraded = r.degraded ? '<span class="badge degraded">DEGRADED</span>' : '';
+          return `
+            <div class="timeline-item">
+              <div class="timeline-head">
+                <strong>${esc(r.subject || '(no subject)')}</strong>
+                <span class="badge ${badge}">${esc(state)}</span>
+              </div>
+              <div class="timeline-meta">${esc(relative(r.timestamp))} | ${esc(r.manager_name || 'Unassigned')} | ${esc(conf)} | ${esc(r.reason || '')}</div>
+              ${degraded}
+            </div>
+          `;
+        }).join('') || '<div class="muted">No timeline events for selected filter.</div>';
+      }
+
+      function setStatus(kpis, data) {
+        const pills = [
+          `Version: ${data.config?.version || '-'}`,
+          `Weeks: ${data.config?.week_range_count || 8}`,
+          `False Positives (7d): ${formatNumber(kpis.fp_7d)}`,
+          `Top Manager: ${kpis.top_manager_name_8w || 'Unassigned'} (${formatNumber(kpis.top_manager_risk_8w)})`,
+          `Generated: ${relative(data.generated_at)}`
+        ];
+        document.getElementById('statusRow').innerHTML = pills.map(p => `<span class="pill">${esc(p)}</span>`).join('');
+      }
+
+      function render(data) {
+        if (!data || !data.ok) {
+          document.getElementById('generatedAt').textContent = 'Failed to load dashboard data.';
+          return;
+        }
+
+        state.data = data;
+        document.getElementById('generatedAt').textContent = `Last refresh: ${relative(data.generated_at)}`;
+        setKpis(data.kpis || {});
+        setTrend(data.trend || []);
+        setRiskPerWeek(data.risk_per_week || []);
+        setRiskPerManager(data.risk_per_manager || []);
+        setActiveIncidents(currentIncidentRows());
+        setTimeline(currentTimelineRows());
+        setStatus(data.kpis || {}, data);
+      }
+
+      function refresh() {
+        google.script.run
+          .withSuccessHandler(render)
+          .withFailureHandler(err => {
+            document.getElementById('generatedAt').textContent = `Error: ${err?.message || err}`;
+          })
+          .getDashboardDataForClient();
+      }
+
+      document.getElementById('themeBtn').addEventListener('click', () => document.body.classList.toggle('light'));
+      document.getElementById('refreshBtn').addEventListener('click', refresh);
+      document.getElementById('tvBtn').addEventListener('click', function() {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen();
+        } else {
+          document.exitFullscreen();
+        }
+      });
+      document.getElementById('lowFilter').addEventListener('change', function(e) {
+        state.lowOnly = !!e.target.checked;
+        setActiveIncidents(currentIncidentRows());
+        setTimeline(currentTimelineRows());
+      });
+
+      setInterval(refresh, AUTO_REFRESH_MS);
+      refresh();
+    </script>
+  </body>
+</html>
