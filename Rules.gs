@@ -26,9 +26,17 @@ function getDefaultRuleRows_() {
     ['hard_cannot_place_orders', true, 'revenue_outage', 1.0, 'phrase', 'cannot place orders', 'hard', 'Immediate escalation trigger'],
     ['hard_charged_no_order', true, 'revenue_outage', 1.0, 'phrase', 'charged but no order', 'hard', 'Immediate escalation trigger'],
 
+    // ── New HARD rules: commercial departure + legal threats ──
+    ['hard_demand_refund', true, 'commercial', 1.0, 'phrase', 'demand a refund', 'hard', 'Direct refund demand — immediate escalation'],
+    ['hard_end_contract', true, 'commercial', 1.0, 'regex', '\\b(end|cancel|terminat)\\w* (the |my |our )?(contract|collaboration|partnership|agreement|engagement|relationship)\\b', 'hard', 'Client departure intent — immediate escalation'],
+    ['hard_moving_to_another', true, 'commercial', 1.0, 'regex', '\\b(moving to|switching to|hiring) (a )?(another|different|new) (agency|vendor|partner|company)\\b', 'hard', 'Client leaving for competitor — immediate escalation'],
+    ['hard_legal_action', true, 'legal', 1.0, 'phrase', 'legal action', 'hard', 'Explicit legal threat — immediate escalation'],
+    ['hard_pursue_legal', true, 'legal', 1.0, 'phrase', 'pursue legal', 'hard', 'Legal threat variant — immediate escalation'],
+    ['hard_demand_compensation', true, 'commercial', 1.0, 'regex', '\\b(demand|seek|require) compensation\\b', 'hard', 'Financial demand — immediate escalation'],
+
     ['high_losing_money', true, 'revenue_risk', 0.45, 'phrase', 'losing money', 'high', 'High-weight signal'],
     ['high_customers_complaining', true, 'revenue_risk', 0.35, 'phrase', 'customers are complaining', 'high', 'High-weight signal'],
-    ['high_refunds', true, 'revenue_risk', 0.35, 'phrase', 'refunds', 'high', 'High-weight signal'],
+    ['high_refunds', true, 'revenue_risk', 0.35, 'regex', '\\brefund(s|ed)?\\b', 'high', 'High-weight signal — fixed from phrase to regex for singular/plural'],
     ['high_campaign_live', true, 'time_sensitive', 0.25, 'phrase', 'campaign is live', 'high', 'High-weight signal'],
     ['high_launch_today', true, 'time_sensitive', 0.35, 'phrase', 'launching today', 'high', 'High-weight signal'],
     ['high_ceo_involved', true, 'stakeholder', 0.35, 'regex', '\\b(ceo|founder|cfo|board)\\b', 'high', 'High-weight signal'],
@@ -38,6 +46,15 @@ function getDefaultRuleRows_() {
     ['high_shopify_said', true, 'blame', 0.2, 'phrase', 'shopify support said', 'high', 'High-weight signal'],
     ['high_fraud_increasing', true, 'security', 0.35, 'phrase', 'fraud are increasing', 'high', 'High-weight signal'],
 
+    // ── New HIGH rules: dissatisfaction, refund demands, departure signals ──
+    ['high_dissatisfied', true, 'sentiment', 0.35, 'regex', '\\b(dissatisf(ied|action)|very unhappy|extremely unhappy|deeply unhappy|immense(ly)? (dissatisf|unhappy|frustrat))\\b', 'high', 'Dissatisfaction signal'],
+    ['high_refund_required', true, 'commercial', 0.40, 'regex', '\\brefund (required|immediately|demanded|expected|requested)\\b', 'high', 'Refund demand signal'],
+    ['high_end_collaboration', true, 'commercial', 0.40, 'regex', '\\b(end|stop|cease) (my |our |the )?collaboration\\b', 'high', 'Collaboration termination signal'],
+    ['high_no_longer_continue', true, 'sentiment', 0.35, 'regex', '\\bno longer (wish to |want to |interested in )(continu|work)', 'high', 'Disengagement signal'],
+    ['high_disappointed', true, 'sentiment', 0.25, 'regex', '\\b(very|extremely|deeply|highly) (disappointed|frustrated)\\b', 'high', 'Intense disappointment signal'],
+    ['high_worst_experience', true, 'sentiment', 0.35, 'phrase', 'worst experience', 'high', 'Severe negative experience'],
+    ['high_not_renewing', true, 'commercial', 0.40, 'regex', '\\b(not renewing|will not renew|won\'t renew|cancelling|will cancel)\\b', 'high', 'Contract non-renewal signal'],
+
     ['med_conversion_drop', true, 'performance', 0.2, 'phrase', 'conversion rate drop', 'medium', 'Medium signal'],
     ['med_mobile_broken', true, 'availability', 0.25, 'phrase', 'mobile site broken', 'medium', 'Medium signal'],
     ['med_site_slow', true, 'performance', 0.22, 'regex', '(8|9|1[0-5])\\+? seconds', 'medium', 'Medium signal'],
@@ -45,6 +62,14 @@ function getDefaultRuleRows_() {
     ['med_tracking_broken', true, 'analytics', 0.2, 'phrase', 'tracking broken', 'medium', 'Medium signal'],
     ['med_login_broken', true, 'availability', 0.22, 'phrase', 'cannot log in', 'medium', 'Medium signal'],
     ['med_erp_sync_fail', true, 'operations', 0.22, 'regex', '(erp|3pl|shipstation|shipbob|netsuite).*(not syncing|sync failure)', 'medium', 'Medium signal'],
+
+    // ── New MEDIUM rules: emotional signals, financial signals ──
+    ['med_unhappy', true, 'sentiment', 0.20, 'regex', '\\bunhappy\\b', 'medium', 'General unhappiness signal'],
+    ['med_frustrated', true, 'sentiment', 0.20, 'regex', '\\bfrustrat(ed|ing|ion)\\b', 'medium', 'Frustration signal'],
+    ['med_disappointed', true, 'sentiment', 0.15, 'regex', '\\bdisappoint(ed|ing|ment)\\b', 'medium', 'Disappointment signal'],
+    ['med_unacceptable_service', true, 'sentiment', 0.20, 'phrase', 'unacceptable service', 'medium', 'Service quality signal'],
+    ['med_money_back', true, 'commercial', 0.25, 'phrase', 'money back', 'medium', 'Financial demand signal'],
+    ['med_reconsider', true, 'commercial', 0.20, 'regex', '\\breconsider(ing)? (our |the |this )(partnership|relationship|contract)\\b', 'medium', 'Relationship reconsideration signal'],
 
     ['low_urgent', true, 'urgency', 0.08, 'regex', '\\b(asap|urgent)\\b', 'low', 'Low signal alone should not trigger'],
     ['low_concerned', true, 'sentiment', 0.08, 'phrase', 'concerned', 'low', 'Low signal'],
@@ -111,6 +136,7 @@ function evaluateRules_(subject, body, rules) {
     score = 0;
   }
   if (score > 1) {
+    console.warn('[Rules] Raw score ' + score.toFixed(3) + ' exceeds 1.0 (capped). Matched: ' + matched.join(', '));
     score = 1;
   }
 
@@ -131,4 +157,55 @@ function matchesRule_(text, rule) {
   }
 
   return text.indexOf(rule.pattern.toLowerCase()) >= 0;
+}
+
+
+// ── Migration: Seed Missing Default Rules ─────────────────────────
+
+/**
+ * Reads the existing `rules` sheet, compares against getDefaultRuleRows_(),
+ * and appends any rules whose rule_id doesn't already exist in the sheet.
+ * Safe to run multiple times (idempotent).
+ */
+function seedMissingRules_() {
+  var ss = getSpreadsheet_();
+  var sheet = ss.getSheetByName(ES_CONFIG.SHEETS.RULES);
+  if (!sheet) {
+    console.error('[seedMissingRules] No "rules" sheet found. Create it first with headers: rule_id, enabled, category, weight, type, pattern, severity, notes');
+    return { added: 0, skipped: 0, error: 'no_rules_sheet' };
+  }
+
+  // Build set of existing rule_ids
+  var existingIds = {};
+  if (sheet.getLastRow() > 1) {
+    var data = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues();
+    for (var i = 0; i < data.length; i++) {
+      var id = String(data[i][0] || '').trim().toLowerCase();
+      if (id) existingIds[id] = true;
+    }
+  }
+
+  var defaults = getDefaultRuleRows_();
+  var added = 0;
+  var skipped = 0;
+
+  for (var d = 0; d < defaults.length; d++) {
+    var row = defaults[d];
+    var ruleId = String(row[0] || '').trim().toLowerCase();
+    if (existingIds[ruleId]) {
+      skipped++;
+      continue;
+    }
+    sheet.appendRow(row);
+    added++;
+    console.log('[seedMissingRules] Added: ' + ruleId);
+  }
+
+  // Clear rules cache so next run picks up new rules
+  try {
+    CacheService.getScriptCache().remove('rules_cache_v1');
+  } catch (e) { /* non-fatal */ }
+
+  console.log('[seedMissingRules] Done. Added: ' + added + ', Already existed: ' + skipped);
+  return { added: added, skipped: skipped };
 }

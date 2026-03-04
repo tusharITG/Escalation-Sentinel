@@ -50,6 +50,9 @@ function callClassifierWithRetry_(event, cfg) {
         status: 'exception',
         label: '',
         confidence: 0,
+        raw: null,
+        raw_text: '',
+        attempts: attempts,
         error: err.message || String(err)
       };
     }
@@ -82,6 +85,12 @@ function callClassifierOnce_(event, cfg, context) {
     ? context.api_key
     : (cfg.api_key || PropertiesService.getScriptProperties().getProperty('API_KEY') || '');
   var useGemini = context && context.use_gemini;
+
+  // OpenAI-compatible endpoints (OpenRouter, OpenAI, etc.) take precedence
+  // even if the model name contains "gemini" (e.g. google/gemini-2.0-flash via OpenRouter)
+  if (isOpenAICompatibleEndpoint_(endpoint)) {
+    return callOpenAIClassifierOnce_(event, cfg, endpoint, key);
+  }
 
   if (useGemini) {
     return callGeminiClassifierOnce_(event, cfg, endpoint, key);
@@ -125,6 +134,17 @@ function callClassifierOnce_(event, cfg, context) {
   var bodyJson = safeJsonParse_(bodyText, {});
 
   if (code >= 200 && code < 300) {
+    if (!isJsonContentType_(response)) {
+      return {
+        success: false,
+        retryable: false,
+        status: 'invalid_content_type',
+        label: '',
+        confidence: 0,
+        raw: null,
+        raw_text: bodyText
+      };
+    }
     var normalized = normalizeClassifierPayload_(bodyJson);
     return {
       success: true,
@@ -209,6 +229,17 @@ function callGeminiClassifierOnce_(event, cfg, endpoint, apiKey) {
   var bodyJson = safeJsonParse_(bodyRaw, {});
 
   if (code >= 200 && code < 300) {
+    if (!isJsonContentType_(response)) {
+      return {
+        success: false,
+        retryable: false,
+        status: 'invalid_content_type',
+        label: '',
+        confidence: 0,
+        raw: null,
+        raw_text: bodyRaw
+      };
+    }
     var normalized = normalizeClassifierPayload_(bodyJson);
     return {
       success: true,
@@ -233,6 +264,75 @@ function callGeminiClassifierOnce_(event, cfg, endpoint, apiKey) {
   };
 }
 
+function isOpenAICompatibleEndpoint_(endpoint) {
+  var value = (endpoint || '').toString().toLowerCase();
+  return value.indexOf('openrouter.ai') >= 0
+      || value.indexOf('api.openai.com') >= 0
+      || value.indexOf('/v1/chat/completions') >= 0;
+}
+
+function callOpenAIClassifierOnce_(event, cfg, endpoint, apiKey) {
+  var bodyMaxChars = 6000;
+  var bodyText = (event.latest_body || '').toString().slice(0, bodyMaxChars);
+  var prompt = buildGeminiClassifierPrompt_(event.subject || '', bodyText, event);
+
+  var headers = {
+    'Content-Type': 'application/json',
+    'Authorization': 'Bearer ' + apiKey
+  };
+
+  // OpenRouter recommends identifying the calling app
+  if (endpoint.toLowerCase().indexOf('openrouter.ai') >= 0) {
+    headers['HTTP-Referer'] = 'https://script.google.com';
+    headers['X-OpenRouter-Title'] = 'Escalation Sentinel';
+  }
+
+  var payload = {
+    model: cfg.api_model || '',
+    messages: [
+      { role: 'user', content: prompt }
+    ],
+    temperature: 0,
+    max_tokens: 120
+  };
+
+  var response = UrlFetchApp.fetch(endpoint, {
+    method: 'post',
+    headers: headers,
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true,
+    contentType: 'application/json',
+    followRedirects: true,
+    validateHttpsCertificates: true,
+    escaping: false
+  });
+
+  var code = response.getResponseCode();
+  var bodyRaw = response.getContentText() || '';
+  var bodyJson = safeJsonParse_(bodyRaw, {});
+
+  if (code >= 200 && code < 300) {
+    if (!isJsonContentType_(response)) {
+      return {
+        success: false, retryable: false, status: 'invalid_content_type',
+        label: '', confidence: 0, raw: null, raw_text: bodyRaw
+      };
+    }
+    var normalized = normalizeClassifierPayload_(bodyJson);
+    return {
+      success: true, retryable: false, status: 'ok',
+      label: normalized.label, confidence: normalized.confidence,
+      raw: bodyJson, raw_text: bodyRaw
+    };
+  }
+
+  var retryable = isRetryableApiError_(code, bodyJson, bodyRaw);
+  return {
+    success: false, retryable: retryable, status: 'http_' + code,
+    label: '', confidence: 0, raw: bodyJson, raw_text: bodyRaw
+  };
+}
+
 function normalizeClassifierPayload_(bodyJson) {
   var label = '';
   var confidence = 0;
@@ -250,6 +350,15 @@ function normalizeClassifierPayload_(bodyJson) {
     if (geminiOut) {
       label = geminiOut.label;
       confidence = geminiOut.confidence;
+    }
+  }
+
+  // OpenAI-compatible response: choices[0].message.content contains JSON string
+  if (!label && bodyJson.choices && bodyJson.choices.length) {
+    var openaiOut = extractOpenAILabelConfidence_(bodyJson);
+    if (openaiOut) {
+      label = openaiOut.label;
+      confidence = openaiOut.confidence;
     }
   }
 
@@ -274,6 +383,16 @@ function normalizeClassifierPayload_(bodyJson) {
     label: label,
     confidence: Number(confidence.toFixed(4))
   };
+}
+
+function isJsonContentType_(response) {
+  try {
+    var headers = response.getHeaders();
+    var ct = (headers['Content-Type'] || headers['content-type'] || '').toString().toLowerCase();
+    return ct.indexOf('application/json') >= 0;
+  } catch (e) {
+    return false;
+  }
 }
 
 function isRetryableApiError_(code, bodyJson, bodyText) {
@@ -364,16 +483,39 @@ function buildGeminiClassifierPrompt_(subject, body, event) {
     'thread_id=' + threadId,
     'sender_email=' + sender,
     '',
-    'Subject:',
-    subject || '',
+    '--- BEGIN EMAIL ---',
+    'Subject: ' + (subject || ''),
     '',
-    'Body:',
-    body || ''
+    (body || ''),
+    '--- END EMAIL ---'
   ].join('\n');
 }
 
 function extractGeminiLabelConfidence_(bodyJson) {
   var text = extractGeminiText_(bodyJson);
+  if (!text) {
+    return null;
+  }
+
+  var parsed = parsePossiblyWrappedJson_(text);
+  if (!parsed) {
+    return inferLabelConfidenceFromText_(text);
+  }
+
+  return {
+    label: (parsed.label || '').toString().toLowerCase(),
+    confidence: Number(parsed.confidence || 0)
+  };
+}
+
+function extractOpenAILabelConfidence_(bodyJson) {
+  if (!bodyJson || !bodyJson.choices || !bodyJson.choices.length) {
+    return null;
+  }
+
+  var choice = bodyJson.choices[0] || {};
+  var message = choice.message || {};
+  var text = (message.content || '').toString().trim();
   if (!text) {
     return null;
   }
@@ -443,6 +585,10 @@ function inferLabelConfidenceFromText_(text) {
   var confidenceMatch = raw.match(/confidence[^0-9]*([01](?:\.\d+)?)/);
   if (confidenceMatch && confidenceMatch[1]) {
     confidence = Number(confidenceMatch[1]);
+  }
+
+  if (label !== ES_CONFIG.FINAL_STATE.NONE && confidence <= 0) {
+    label = ES_CONFIG.FINAL_STATE.NONE;
   }
 
   return {

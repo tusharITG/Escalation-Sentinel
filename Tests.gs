@@ -8,7 +8,8 @@ function runAllFeatureTests() {
     {name: 'Chat Actions', fn: testFeature_ChatActions},
     {name: 'Dashboard', fn: testFeature_Dashboard},
     {name: 'Hub Endpoint', fn: testFeature_HubEndpoint},
-    {name: 'Admin+Validation', fn: testFeature_AdminValidation}
+    {name: 'Admin+Validation', fn: testFeature_AdminValidation},
+    {name: 'Ignore-Mail Parsing', fn: testFeature_IgnoreMailParsing}
   ];
 
   var report = {
@@ -182,6 +183,25 @@ function testFeature_RulesEngine() {
         assertTrue_(good, 'valid regex should match');
         assertFalse_(bad, 'invalid regex should not throw and should return false');
       }
+    },
+    {
+      name: 'score over 1.0 logs warning and caps',
+      fn: function() {
+        var warned = false;
+        var origWarn = console.warn;
+        console.warn = function() { warned = true; };
+        try {
+          var rules = [
+            {rule_id: 'r1', pattern: 'urgent', weight: 0.7, type: 'phrase', severity: 'soft'},
+            {rule_id: 'r2', pattern: 'critical', weight: 0.6, type: 'phrase', severity: 'soft'}
+          ];
+          var out = evaluateRules_('urgent critical issue', '', rules);
+          assertEq_(out.score, 1, 'score should be capped at 1');
+          assertTrue_(warned, 'should warn when raw score exceeds 1.0');
+        } finally {
+          console.warn = origWarn;
+        }
+      }
     }
   ]);
 }
@@ -267,6 +287,90 @@ function testFeature_ApiHelpers() {
         assertTrue_(successOut.success, 'success response should pass through');
         assertEq_(successOut.attempts, 1, 'attempt count should be 1 for immediate success');
       }
+    },
+    {
+      name: 'isJsonContentType_ validates content type header',
+      fn: function() {
+        var jsonResp = {getHeaders: function() { return {'Content-Type': 'application/json'}; }};
+        assertTrue_(isJsonContentType_(jsonResp), 'application/json should be valid');
+
+        var charsetResp = {getHeaders: function() { return {'Content-Type': 'application/json; charset=utf-8'}; }};
+        assertTrue_(isJsonContentType_(charsetResp), 'application/json with charset should be valid');
+
+        var htmlResp = {getHeaders: function() { return {'Content-Type': 'text/html'}; }};
+        assertFalse_(isJsonContentType_(htmlResp), 'text/html should not be valid');
+
+        var emptyResp = {getHeaders: function() { return {}; }};
+        assertFalse_(isJsonContentType_(emptyResp), 'missing content-type should not be valid');
+
+        var brokenResp = {getHeaders: function() { throw new Error('no headers'); }};
+        assertFalse_(isJsonContentType_(brokenResp), 'broken response should not be valid');
+      }
+    },
+    {
+      name: 'callClassifierOnce_ rejects HTML 200 response',
+      fn: function() {
+        var result = withPatchedGlobals_({
+          resolveClassifierEndpoint_: function() { return 'https://example.com'; },
+          UrlFetchApp: {
+            fetch: function() {
+              return {
+                getResponseCode: function() { return 200; },
+                getContentText: function() { return '<html><body>Error</body></html>'; },
+                getHeaders: function() { return {'Content-Type': 'text/html'}; }
+              };
+            }
+          }
+        }, function() {
+          return callClassifierOnce_({subject: 'test', latest_body: 'body'}, {api_key: 'k', api_key_header: 'Authorization'}, {});
+        });
+
+        assertFalse_(result.success, 'HTML response should not be treated as success');
+        assertEq_(result.status, 'invalid_content_type', 'status should indicate invalid content type');
+      }
+    },
+    {
+      name: 'callClassifierWithRetry_ catch block includes raw and attempts fields',
+      fn: function() {
+        var callCount = 0;
+        var result = withPatchedGlobals_({
+          resolveClassifierEndpoint_: function() { return 'https://example.com'; },
+          isGeminiEndpoint_: function() { return false; },
+          looksLikeGeminiModel_: function() { return false; },
+          getApiRetryWindowCapMs_: function() { return 500; },
+          callClassifierOnce_: function() {
+            callCount += 1;
+            throw new Error('network_timeout');
+          },
+          estimateApiResetAt_: function() { return ''; }
+        }, function() {
+          return callClassifierWithRetry_({subject: 'x'}, {api_retry_window_min: 0.01, api_key: 'k', api_endpoint: 'https://example.com', api_model: ''});
+        });
+
+        assertFalse_(result.success, 'should fail after exception');
+        assertTrue_(result.attempts >= 1, 'should have at least 1 attempt');
+        assertTrue_(result.raw === null, 'raw should be null from exception path');
+        assertEq_(result.raw_text, '', 'raw_text should be empty string from exception path');
+      }
+    },
+    {
+      name: 'inferLabelConfidenceFromText_ requires confidence > 0 for non-none labels',
+      fn: function() {
+        var noConf = inferLabelConfidenceFromText_('the label is escalation');
+        assertEq_(noConf.label, ES_CONFIG.FINAL_STATE.NONE, 'escalation without confidence should fallback to none');
+
+        var withConf = inferLabelConfidenceFromText_('escalation confidence 0.85');
+        assertEq_(withConf.label, ES_CONFIG.FINAL_STATE.ESCALATION, 'escalation with confidence should be accepted');
+        assertApprox_(withConf.confidence, 0.85, 0.01, 'confidence should be parsed');
+      }
+    },
+    {
+      name: 'buildGeminiClassifierPrompt_ includes email boundary markers',
+      fn: function() {
+        var prompt = buildGeminiClassifierPrompt_('Test Subject', 'Test Body', {mailbox_id: 'ops@co.com', sender_email: 's@c.com', thread_id: 't1'});
+        assertTrue_(prompt.indexOf('--- BEGIN EMAIL ---') >= 0, 'should contain BEGIN EMAIL boundary');
+        assertTrue_(prompt.indexOf('--- END EMAIL ---') >= 0, 'should contain END EMAIL boundary');
+      }
     }
   ]);
 }
@@ -323,6 +427,7 @@ function testFeature_IncidentEngine() {
       fn: function() {
         var calls = {upserts: [], events: [], metrics: [], chats: 0};
         var result = withPatchedGlobals_({
+          withScriptLock_: function(fn) { return fn(); },
           getRuntimeConfig_: function() {
             return {
               dry_run: false,
@@ -388,6 +493,9 @@ function testFeature_IncidentEngine() {
         assertEq_(calls.chats, 1, 'chat should be sent once');
         assertEq_(calls.upserts.length, 1, 'thread state should be upserted');
         assertEq_(calls.events[0].final_state, ES_CONFIG.FINAL_STATE.ESCALATION, 'final state escalation on hardlist');
+        assertEq_(calls.events[0].reason_code, ES_CONFIG.EVENT_REASON.HARDLIST_MATCH, 'reason_code should be hardlist_match');
+        assertTrue_(calls.events[0].detect_to_alert_ms !== '', 'detect_to_alert_ms should be populated');
+        assertTrue_(Number(calls.events[0].detect_to_alert_ms) >= 0, 'detect_to_alert_ms should be numeric');
       }
     },
     {
@@ -430,6 +538,147 @@ function testFeature_IncidentEngine() {
 
         assertEq_(out.status, 'ignored', 'ignored sender should short-circuit');
         assertEq_(eventLogs, 1, 'ignored event should still be logged');
+      }
+    },
+    {
+      name: 'processSpokeEvent acquires lock for thread state critical section',
+      fn: function() {
+        var lockAcquired = false;
+        var result = withPatchedGlobals_({
+          withScriptLock_: function(fn) { lockAcquired = true; return fn(); },
+          getRuntimeConfig_: function() {
+            return {
+              dry_run: true,
+              safe_band_max: 0.39,
+              ambig_band_max: 0.74,
+              rule_dispute_threshold: 0.65,
+              rule_escalation_threshold: 0.8,
+              api_dispute_threshold: 0.8,
+              api_escalation_threshold: 0.9,
+              dedup_ttl_days: 30,
+              ignoreEmailsSet: {},
+              ignoreDomainsSet: {},
+              internalDomainsSet: {'company.com': true},
+              monitoredAddressesSet: {'ops@company.com': true}
+            };
+          },
+          getScriptConfig_: function() {
+            return {mailboxId: 'ops@company.com', projectEnv: 'test'};
+          },
+          getCachedRules_: function() { return []; },
+          evaluateRules_: function() {
+            return {score: 1, matched_rules: ['hard_test'], hardlist_match: 'hard_test'};
+          },
+          resolveManagerByDomain_: function() {
+            return {manager_email: 'mgr@company.com', manager_name: 'Mgr'};
+          },
+          getThreadState_: function() { return null; },
+          shouldSuppressAlert_: function() { return {suppressed: false, reason: ''}; },
+          upsertThreadState_: function() {},
+          logEvent_: function() {},
+          logMetric_: function() {},
+          logError_: function() {}
+        }, function() {
+          return processSpokeEvent_({
+            sender_email: 'client@brand.com',
+            sender_domain: 'brand.com',
+            to_emails: ['ops@company.com'],
+            cc_emails: [],
+            subject: 'hardlist test',
+            latest_body: 'body',
+            thread_id: 't-lock-1',
+            message_id: 'm-lock-1',
+            message_date: nowIso_()
+          });
+        });
+
+        assertTrue_(lockAcquired, 'withScriptLock_ should be called for thread state critical section');
+        assertEq_(result.status, 'alerted', 'should still complete the alert path');
+      }
+    },
+    {
+      name: 'processSpokeEvent saves DELIVERY_FAILED sentinel on chat failure',
+      fn: function() {
+        var savedState = null;
+        var result = withPatchedGlobals_({
+          withScriptLock_: function(fn) { return fn(); },
+          getRuntimeConfig_: function() {
+            return {
+              dry_run: false,
+              safe_band_max: 0.39,
+              ambig_band_max: 0.74,
+              rule_dispute_threshold: 0.65,
+              rule_escalation_threshold: 0.8,
+              api_dispute_threshold: 0.8,
+              api_escalation_threshold: 0.9,
+              dedup_ttl_days: 30,
+              ignoreEmailsSet: {},
+              ignoreDomainsSet: {},
+              internalDomainsSet: {'company.com': true},
+              monitoredAddressesSet: {'ops@company.com': true}
+            };
+          },
+          getScriptConfig_: function() {
+            return {mailboxId: 'ops@company.com', projectEnv: 'test'};
+          },
+          getCachedRules_: function() { return []; },
+          evaluateRules_: function() {
+            return {score: 1, matched_rules: ['hard_test'], hardlist_match: 'hard_test'};
+          },
+          resolveManagerByDomain_: function() {
+            return {manager_email: 'mgr@company.com', manager_name: 'Mgr'};
+          },
+          getThreadState_: function() { return null; },
+          shouldSuppressAlert_: function() { return {suppressed: false, reason: ''}; },
+          postIncidentToChat_: function() { throw new Error('Chat API unavailable'); },
+          upsertThreadState_: function(state) { savedState = state; },
+          logEvent_: function() {},
+          logMetric_: function() {},
+          logError_: function() {}
+        }, function() {
+          return processSpokeEvent_({
+            sender_email: 'client@brand.com',
+            sender_domain: 'brand.com',
+            to_emails: ['ops@company.com'],
+            cc_emails: [],
+            subject: 'hardlist chat fail',
+            latest_body: 'body',
+            thread_id: 't-chatfail-1',
+            message_id: 'm-chatfail-1',
+            message_date: nowIso_()
+          });
+        });
+
+        assertEq_(result.status, 'alerted', 'should still alert even with chat failure');
+        assertTrue_(result.event.degraded === true, 'event should be marked degraded');
+        assertEq_(savedState.chat_message_name, 'DELIVERY_FAILED', 'thread state should have DELIVERY_FAILED sentinel');
+      }
+    },
+    {
+      name: 'cache validation rejects strings and objects-with-length',
+      fn: function() {
+        assertTrue_(Array.isArray([1, 2, 3]), 'real array passes Array.isArray');
+        assertFalse_(Array.isArray('a string with length'), 'string should not pass Array.isArray');
+        assertFalse_(Array.isArray({length: 5}), 'object-with-length should not pass Array.isArray');
+        assertFalse_(Array.isArray(null), 'null should not pass Array.isArray');
+        assertFalse_(Array.isArray(undefined), 'undefined should not pass Array.isArray');
+
+        var rulesLoaded = false;
+        withPatchedGlobals_({
+          CacheService: {
+            getScriptCache: function() {
+              return {
+                get: function() { return '"not an array"'; },
+                put: function() {}
+              };
+            }
+          },
+          loadRules_: function() { rulesLoaded = true; return [{rule_id: 'test'}]; }
+        }, function() {
+          var result = getCachedRules_();
+          assertTrue_(rulesLoaded, 'should reload rules when cache has string instead of array');
+          assertEq_(result.length, 1, 'should return fresh rules');
+        });
       }
     }
   ]);
@@ -769,6 +1018,75 @@ function testFeature_Dashboard() {
         assertEq_(data.kpis.degraded_24h, 1, 'degraded events counted');
         assertEq_(data.kpis.low_confidence_24h, 1, 'low confidence alerts counted');
       }
+    },
+    {
+      name: 'toBool_ edge cases',
+      fn: function() {
+        assertTrue_(toBool_('true'), 'string true');
+        assertTrue_(toBool_('TRUE'), 'uppercase TRUE');
+        assertTrue_(toBool_('True'), 'mixed case True');
+        assertFalse_(toBool_('false'), 'string false');
+        assertFalse_(toBool_(''), 'empty string');
+        assertFalse_(toBool_(null), 'null');
+        assertFalse_(toBool_(undefined), 'undefined');
+        assertFalse_(toBool_(0), 'zero');
+        assertFalse_(toBool_(1), 'number 1 is not string true');
+      }
+    },
+    {
+      name: 'median_ edge cases',
+      fn: function() {
+        assertEq_(median_([]), 0, 'empty array');
+        assertEq_(median_(null), 0, 'null');
+        assertEq_(median_([42]), 42, 'single element');
+        assertEq_(median_([10, 20]), 15, 'two elements');
+        assertEq_(median_([5, 1, 3]), 3, 'unsorted odd');
+      }
+    },
+    {
+      name: 'loadSheetObjects_ with empty sheet',
+      fn: function() {
+        var mockSs = {
+          getSheetByName: function() { return null; }
+        };
+        var result = loadSheetObjects_(mockSs, 'nonexistent');
+        assertDeepEq_(result, [], 'missing sheet returns empty array');
+
+        var emptySheet = {
+          getSheetByName: function() {
+            return { getLastRow: function() { return 1; } };
+          }
+        };
+        var result2 = loadSheetObjects_(emptySheet, 'headers_only');
+        assertDeepEq_(result2, [], 'sheet with only headers returns empty array');
+      }
+    },
+    {
+      name: 'loadSheetObjects_ maps headers to keys',
+      fn: function() {
+        var mockSs = {
+          getSheetByName: function() {
+            return {
+              getLastRow: function() { return 3; },
+              getDataRange: function() {
+                return {
+                  getValues: function() {
+                    return [
+                      ['name', 'email', 'count'],
+                      ['Alice', 'a@x.com', 5],
+                      ['Bob', 'b@x.com', 3]
+                    ];
+                  }
+                };
+              }
+            };
+          }
+        };
+        var result = loadSheetObjects_(mockSs, 'test_sheet');
+        assertEq_(result.length, 2, 'two data rows');
+        assertEq_(result[0].name, 'Alice', 'first row name');
+        assertEq_(result[1].email, 'b@x.com', 'second row email');
+      }
     }
   ]);
 }
@@ -902,6 +1220,158 @@ function testFeature_AdminValidation() {
 
         assertEq_(out.limit_window.limit_type, 'rate_limit', 'limit probe should include parsed window details');
         assertEq_(out.api_result.status, 'http_429', 'api result should be preserved');
+      }
+    }
+  ]);
+}
+
+function testFeature_IgnoreMailParsing() {
+  return runSuite_('Ignore-Mail Parsing', [
+    {
+      name: 'csvToSet_ splits on newlines',
+      fn: function() {
+        var set = csvToSet_('a@x.com\nb@x.com');
+        assertEq_(Object.keys(set).length, 2, 'newline-separated should produce 2 entries');
+        assertTrue_(!!set['a@x.com'], 'first email present');
+        assertTrue_(!!set['b@x.com'], 'second email present');
+      }
+    },
+    {
+      name: 'csvToSet_ splits on semicolons',
+      fn: function() {
+        var set = csvToSet_('a@x.com;b@x.com');
+        assertEq_(Object.keys(set).length, 2, 'semicolon-separated should produce 2 entries');
+        assertTrue_(!!set['a@x.com'], 'first email present');
+        assertTrue_(!!set['b@x.com'], 'second email present');
+      }
+    },
+    {
+      name: 'csvToSet_ splits on mixed delimiters',
+      fn: function() {
+        var set = csvToSet_('a@x.com,b@x.com\nc@x.com;d@x.com');
+        assertEq_(Object.keys(set).length, 4, 'mixed delimiters should produce 4 entries');
+        assertTrue_(!!set['a@x.com'] && !!set['b@x.com'] && !!set['c@x.com'] && !!set['d@x.com'], 'all four emails present');
+      }
+    },
+    {
+      name: 'csvToSet_ handles CRLF',
+      fn: function() {
+        var set = csvToSet_('a@x.com\r\nb@x.com');
+        assertEq_(Object.keys(set).length, 2, 'CRLF-separated should produce 2 entries');
+        assertTrue_(!!set['a@x.com'], 'first email present');
+        assertTrue_(!!set['b@x.com'], 'second email present');
+      }
+    },
+    {
+      name: 'csvToSet_ filters empty values from consecutive delimiters',
+      fn: function() {
+        var set = csvToSet_('a@x.com,,\n\n;b@x.com');
+        assertEq_(Object.keys(set).length, 2, 'consecutive delimiters should not create empty entries');
+        assertTrue_(!!set['a@x.com'], 'first email present');
+        assertTrue_(!!set['b@x.com'], 'second email present');
+      }
+    },
+    {
+      name: 'csvToSet_ normalizes case and trims whitespace',
+      fn: function() {
+        var set = csvToSet_('  A@X.COM \n  B@X.COM  ');
+        assertEq_(Object.keys(set).length, 2, 'should have 2 trimmed lowercase entries');
+        assertTrue_(!!set['a@x.com'], 'first email lowercase');
+        assertTrue_(!!set['b@x.com'], 'second email lowercase');
+      }
+    },
+    {
+      name: 'csvToSet_ returns empty set for falsy input',
+      fn: function() {
+        assertEq_(Object.keys(csvToSet_('')).length, 0, 'empty string');
+        assertEq_(Object.keys(csvToSet_(null)).length, 0, 'null');
+        assertEq_(Object.keys(csvToSet_(undefined)).length, 0, 'undefined');
+      }
+    },
+    {
+      name: 'end-to-end: isIgnoredSender_ with newline-separated ignore list',
+      fn: function() {
+        var cfg = {
+          ignoreEmailsSet: csvToSet_('bot@x.com\ntest@y.com'),
+          ignoreDomainsSet: {}
+        };
+        var result1 = isIgnoredSender_('bot@x.com', cfg);
+        assertTrue_(result1.ignored, 'bot@x.com should be ignored');
+        assertEq_(result1.type, 'email', 'match type should be email');
+
+        var result2 = isIgnoredSender_('test@y.com', cfg);
+        assertTrue_(result2.ignored, 'test@y.com should be ignored');
+
+        var result3 = isIgnoredSender_('real@z.com', cfg);
+        assertFalse_(result3.ignored, 'real@z.com should not be ignored');
+      }
+    },
+    {
+      name: 'end-to-end: isIgnoredSender_ with newline-separated domain ignore list',
+      fn: function() {
+        var cfg = {
+          ignoreEmailsSet: {},
+          ignoreDomainsSet: csvToSet_('spam.com\njunk.org')
+        };
+        var result1 = isIgnoredSender_('anyone@spam.com', cfg);
+        assertTrue_(result1.ignored, 'spam.com domain should be ignored');
+        assertEq_(result1.type, 'domain', 'match type should be domain');
+
+        var result2 = isIgnoredSender_('user@sub.junk.org', cfg);
+        assertTrue_(result2.ignored, 'subdomain of junk.org should be ignored');
+
+        var result3 = isIgnoredSender_('legit@good.com', cfg);
+        assertFalse_(result3.ignored, 'good.com should not be ignored');
+      }
+    },
+    {
+      name: 'validateConfigSet_ does not throw on valid config',
+      fn: function() {
+        var set = csvToSet_('a@x.com,b@y.com');
+        validateConfigSet_('a@x.com,b@y.com', set, 'ignore_emails');
+        assertTrue_(true, 'no error thrown');
+      }
+    },
+    {
+      name: 'validateConfigSet_ warns on non-empty raw with empty set',
+      fn: function() {
+        var warned = false;
+        var origWarn = console.warn;
+        console.warn = function() { warned = true; };
+        try {
+          validateConfigSet_('some-bad-input', {}, 'ignore_emails');
+          assertTrue_(warned, 'should have logged a warning for empty set from non-empty input');
+        } finally {
+          console.warn = origWarn;
+        }
+      }
+    },
+    {
+      name: 'validateConfigSet_ warns on malformed entries',
+      fn: function() {
+        var warnings = [];
+        var origWarn = console.warn;
+        console.warn = function(msg) { warnings.push(msg); };
+        try {
+          validateConfigSet_('badvalue', {badvalue: true}, 'ignore_emails');
+          assertTrue_(warnings.length > 0, 'should warn on entry without @ or .');
+        } finally {
+          console.warn = origWarn;
+        }
+      }
+    },
+    {
+      name: 'validateConfigSet_ skips warning for empty raw input',
+      fn: function() {
+        var warned = false;
+        var origWarn = console.warn;
+        console.warn = function() { warned = true; };
+        try {
+          validateConfigSet_('', {}, 'ignore_emails');
+          assertFalse_(warned, 'should not warn when raw input is empty');
+        } finally {
+          console.warn = origWarn;
+        }
       }
     }
   ]);

@@ -11,8 +11,10 @@ function runSpokePolling() {
   var deadlineMs = startMs + Math.max(30000, Number(cfg.spoke_max_run_ms || 240000));
   var maxThreads = Math.max(1, Math.min(200, Number(cfg.max_threads_per_run || 25)));
   var maxEvents = Math.max(1, Math.min(100, Number(cfg.max_events_per_run || 10)));
-  var query = 'in:inbox newer_than:' + cfg.lookback_min + 'm';
+  var lookback = Math.max(15, Number(cfg.lookback_min || 30));
+  var query = 'in:inbox newer_than:' + lookback + 'm';
   var threads = GmailApp.search(query, 0, maxThreads);
+  console.log('[Spoke] Query: "' + query + '" → ' + threads.length + ' threads');
   var deliveredCount = 0;
   var skippedCount = 0;
   var skippedNoInbound = 0;
@@ -35,11 +37,15 @@ function runSpokePolling() {
     var msg = getLatestInboundMessage_(thread, cfg);
     if (!msg) {
       skippedNoInbound += 1;
+      var skippedThreadId = (thread && typeof thread.getId === 'function') ? thread.getId() : 'unknown-thread';
+      var skippedSubject = (thread && typeof thread.getFirstMessageSubject === 'function') ? (thread.getFirstMessageSubject() || '') : '';
+      console.log('[Spoke] Skipped thread ' + skippedThreadId + ' (subject: "' + skippedSubject + '") - no inbound external message found');
       continue;
     }
 
     if (alreadySeenMessage_(msg.getId())) {
       skippedCount += 1;
+      console.log('[Spoke] Skipped seen message ' + msg.getId() + ' (subject: "' + msg.getSubject() + '")');
       continue;
     }
 
@@ -95,15 +101,26 @@ function deliverSpokeEvent_(mode, hubEndpoint, event) {
 
 function getLatestInboundMessage_(thread, cfg) {
   var messages = thread.getMessages();
+  var threadId = (thread && typeof thread.getId === 'function') ? thread.getId() : 'unknown-thread';
 
   for (var i = messages.length - 1; i >= 0; i -= 1) {
     var fromEmail = extractEmail_(messages[i].getFrom());
     if (!fromEmail) {
+      console.log('[Spoke] Thread ' + threadId + ' msg[' + i + ']: from=(empty) - skipped (no sender)');
       continue;
     }
 
     var fromDomain = extractDomain_(fromEmail);
-    var isInternal = isDomainInSet_(fromDomain, cfg.internalDomainsSet) || !!cfg.monitoredAddressesSet[fromEmail];
+    var internalByDomain = isDomainInSet_(fromDomain, cfg.internalDomainsSet);
+    var internalByMonitored = !!cfg.monitoredAddressesSet[fromEmail];
+    var isInternal = internalByDomain || internalByMonitored;
+
+    console.log('[Spoke] Thread ' + threadId + ' msg[' + i + ']: from=' + fromEmail
+      + ', domain=' + fromDomain
+      + ', internalByDomain=' + internalByDomain
+      + ', internalByMonitored=' + internalByMonitored
+      + ', verdict=' + (isInternal ? 'INTERNAL' : 'EXTERNAL'));
+
     if (!isInternal) {
       return messages[i];
     }

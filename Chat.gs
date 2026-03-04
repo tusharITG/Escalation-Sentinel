@@ -3,6 +3,15 @@ function postIncidentToChat_(event, cfg) {
 
   if (cfg.chat_space_name) {
     var threadKey = 'incident-' + event.mailbox_id + '-' + event.thread_id;
+
+    // Prefer service account auth (supports cardsV2 + interactive buttons)
+    var saKeyJson = PropertiesService.getScriptProperties().getProperty('SERVICE_ACCOUNT_KEY') || '';
+    if (saKeyJson) {
+      return postChatMessageByServiceAccount_(cfg.chat_space_name, cardMessage, threadKey, saKeyJson);
+    }
+
+    // Fallback: user token auth (text-only — cards are rejected by the API)
+    console.warn('[Chat] SERVICE_ACCOUNT_KEY not set. Falling back to user-token auth (text-only, no cards/buttons). Set SERVICE_ACCOUNT_KEY script property for rich card delivery.');
     return postChatMessageByUserToken_(cfg.chat_space_name, cardMessage, threadKey);
   }
 
@@ -35,6 +44,7 @@ function postChatMessageByUserToken_(spaceName, message, threadKey) {
 
   // Chat API does not allow card payloads with user credentials. Fallback to text-only.
   if (code === 400 && /Message cannot have cards/i.test(text || '')) {
+    console.warn('[Chat] Card payload rejected (user token auth). Cards require app/service-account auth. Set SERVICE_ACCOUNT_KEY for rich cards with interactive buttons.');
     var fallback = sendChatMessageHttp_(url, toTextOnlyMessage_(message));
     if (fallback.code >= 200 && fallback.code < 300) {
       return fallback.json && fallback.json.name ? fallback.json.name : '';
@@ -66,6 +76,103 @@ function sendChatMessageHttp_(url, payload) {
     json: json
   };
 }
+
+// ── Service Account Auth (supports cardsV2 + interactive buttons) ────
+
+function postChatMessageByServiceAccount_(spaceName, message, threadKey, saKeyJson) {
+  var token = getServiceAccountToken_(saKeyJson);
+  var normalizedSpace = normalizeChatSpaceName_(spaceName);
+  var url = 'https://chat.googleapis.com/v1/' + normalizedSpace + '/messages'
+    + '?threadKey=' + encodeURIComponent(threadKey || '')
+    + '&messageReplyOption=REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD';
+
+  var resp = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: {
+      Authorization: 'Bearer ' + token
+    },
+    muteHttpExceptions: true,
+    payload: JSON.stringify(message)
+  });
+
+  var code = resp.getResponseCode();
+  var text = resp.getContentText() || '';
+
+  if (code >= 200 && code < 300) {
+    var json = safeJsonParse_(text, {});
+    console.log('[Chat] Service account card message delivered. name=' + (json.name || ''));
+    return json.name || '';
+  }
+
+  throw new Error('[Chat] Service account post failed with code ' + code + ': ' + text);
+}
+
+function getServiceAccountToken_(saKeyJson) {
+  // Check cache first (token valid for 59 minutes)
+  var cache = CacheService.getScriptCache();
+  var cached = cache.get('sa_chat_token_v1');
+  if (cached) {
+    return cached;
+  }
+
+  var keyData = safeJsonParse_(saKeyJson, null);
+  if (!keyData || !keyData.client_email || !keyData.private_key) {
+    throw new Error('[Chat] SERVICE_ACCOUNT_KEY is invalid — missing client_email or private_key. Check Script Properties.');
+  }
+
+  var nowSec = Math.floor(new Date().getTime() / 1000);
+  var header = { alg: 'RS256', typ: 'JWT' };
+  var claimSet = {
+    iss: keyData.client_email,
+    scope: 'https://www.googleapis.com/auth/chat.bot',
+    aud: 'https://oauth2.googleapis.com/token',
+    iat: nowSec,
+    exp: nowSec + 3600
+  };
+
+  // base64url encode without padding (JWT requires no trailing '=')
+  var headerB64 = Utilities.base64EncodeWebSafe(JSON.stringify(header)).replace(/=+$/, '');
+  var claimB64 = Utilities.base64EncodeWebSafe(JSON.stringify(claimSet)).replace(/=+$/, '');
+  var signingInput = headerB64 + '.' + claimB64;
+
+  // Sign with the PEM private key (GAS expects the PEM string with headers)
+  var signature = Utilities.computeRsaSha256Signature(
+    Utilities.newBlob(signingInput).getBytes(),
+    keyData.private_key
+  );
+  var signatureB64 = Utilities.base64EncodeWebSafe(signature).replace(/=+$/, '');
+  var jwt = signingInput + '.' + signatureB64;
+
+  // Exchange JWT for access token
+  var tokenResp = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', {
+    method: 'post',
+    contentType: 'application/x-www-form-urlencoded',
+    muteHttpExceptions: true,
+    payload: 'grant_type=' + encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer')
+      + '&assertion=' + encodeURIComponent(jwt)
+  });
+
+  var tokenCode = tokenResp.getResponseCode();
+  var tokenText = tokenResp.getContentText() || '';
+
+  if (tokenCode < 200 || tokenCode >= 300) {
+    throw new Error('[Chat] Service account token exchange failed (HTTP ' + tokenCode + '): ' + tokenText);
+  }
+
+  var tokenData = safeJsonParse_(tokenText, {});
+  var accessToken = tokenData.access_token || '';
+  if (!accessToken) {
+    throw new Error('[Chat] Service account token exchange returned no access_token: ' + tokenText);
+  }
+
+  // Cache for 59 minutes (token is valid for 60)
+  cache.put('sa_chat_token_v1', accessToken, 3540);
+  console.log('[Chat] Service account token acquired and cached (59 min). SA email=' + keyData.client_email);
+  return accessToken;
+}
+
+// ── Text-Only Fallback ──────────────────────────────────────────────
 
 function toTextOnlyMessage_(message) {
   return {

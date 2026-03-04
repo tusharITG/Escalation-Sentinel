@@ -208,8 +208,16 @@ function stateForApiResponse_(apiResponse, cfg) {
   var label = (apiResponse.label || '').toLowerCase();
   var confidence = Number(apiResponse.confidence || 0);
 
-  if (label === ES_CONFIG.FINAL_STATE.ESCALATION && confidence >= cfg.api_escalation_threshold) {
-    return ES_CONFIG.FINAL_STATE.ESCALATION;
+  if (label === ES_CONFIG.FINAL_STATE.ESCALATION) {
+    if (confidence >= cfg.api_escalation_threshold) {
+      return ES_CONFIG.FINAL_STATE.ESCALATION;
+    }
+    // Downgrade: API said escalation but confidence is below escalation threshold.
+    // If confidence still meets dispute threshold, treat as dispute instead of discarding.
+    if (confidence >= cfg.api_dispute_threshold) {
+      return ES_CONFIG.FINAL_STATE.DISPUTE;
+    }
+    return ES_CONFIG.FINAL_STATE.NONE;
   }
 
   if (label === ES_CONFIG.FINAL_STATE.DISPUTE && confidence >= cfg.api_dispute_threshold) {
@@ -221,6 +229,36 @@ function stateForApiResponse_(apiResponse, cfg) {
 
 function maxState_(a, b) {
   return stateRank_(a) >= stateRank_(b) ? a : b;
+}
+
+/**
+ * Subject-only urgency override.
+ * Checks for unmistakable high-severity signals in the subject line
+ * that should bypass the safe_band_max gate and force an API call.
+ * This is a lightweight check (no API cost) — the API still decides
+ * the final classification.
+ */
+function hasSubjectUrgencyOverride_(subject) {
+  var s = (subject || '').toLowerCase();
+  var urgencyPatterns = [
+    /\brefund\b/,
+    /\bdissatisf/,
+    /\blegal action\b/,
+    /\blawsuit\b/,
+    /\bchargeback\b/,
+    /\bbreach of contract\b/,
+    /\btermina(te|tion|ting)\b/,
+    /\bcancel(ling|lation)?\b/,
+    /\bdemand(ing)? (compensation|refund|payment)\b/,
+    /\bunhappy\b/,
+    /\bend (my |our |the )?(contract|collaboration|partnership|agreement)\b/
+  ];
+  for (var i = 0; i < urgencyPatterns.length; i++) {
+    if (urgencyPatterns[i].test(s)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function buildDedupKey_(mailboxId, threadId, state) {
@@ -280,7 +318,7 @@ function nonEmpty_(value, fallback) {
 
 function withScriptLock_(fn) {
   var lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  lock.waitLock(30000);
   try {
     return fn();
   } finally {

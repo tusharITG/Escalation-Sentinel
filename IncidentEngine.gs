@@ -52,14 +52,23 @@ function processSpokeEvent_(incomingEvent) {
     event.ignored = false;
     event.ignore_match_type = 'none';
 
+    // Check subject-urgency override: high-signal subject keywords bypass the safe_band gate
+    var subjectUrgencyOverride = hasSubjectUrgencyOverride_(event.subject);
+    event.subject_urgency_override = subjectUrgencyOverride;
+
     if (event.hardlist_match) {
       event.final_state = ES_CONFIG.FINAL_STATE.ESCALATION;
-    } else if (event.rule_score <= cfg.safe_band_max) {
+      event.reason_code = ES_CONFIG.EVENT_REASON.HARDLIST_MATCH;
+    } else if (event.rule_score <= cfg.safe_band_max && !subjectUrgencyOverride) {
       event.final_state = ES_CONFIG.FINAL_STATE.NONE;
       event.reason_code = ES_CONFIG.EVENT_REASON.BELOW_THRESHOLD;
       logEvent_(event);
       return {status: 'below_threshold', event: event};
     } else {
+      if (subjectUrgencyOverride && event.rule_score <= cfg.safe_band_max) {
+        console.log('[IncidentEngine] Subject urgency override fired for: "' + event.subject + '" (rule_score=' + event.rule_score + '). Bypassing safe_band_max gate → calling API.');
+      }
+
       var apiResult = callClassifierWithRetry_(event, cfg);
       event.api_status = apiResult.status || 'unknown';
       event.api_label = apiResult.label || '';
@@ -68,7 +77,14 @@ function processSpokeEvent_(incomingEvent) {
 
       if (apiResult.success) {
         if (event.rule_state !== ES_CONFIG.FINAL_STATE.NONE && event.api_state !== ES_CONFIG.FINAL_STATE.NONE) {
+          // Standard fusion: both rule and API agree on a non-NONE state
           event.final_state = maxState_(event.rule_state, event.api_state);
+        } else if (subjectUrgencyOverride && event.api_state !== ES_CONFIG.FINAL_STATE.NONE) {
+          // Safety net: subject urgency + API agreement = trust API alone
+          // (rule_score is low so rule_state=NONE, but subject is clearly urgent and API confirms)
+          event.final_state = event.api_state;
+          event.reason_code = 'api_override';
+          console.log('[IncidentEngine] API override path: subject urgency + API state=' + event.api_state + ' → final_state=' + event.final_state);
         } else {
           event.final_state = ES_CONFIG.FINAL_STATE.NONE;
           event.reason_code = ES_CONFIG.EVENT_REASON.BELOW_THRESHOLD;
@@ -92,59 +108,71 @@ function processSpokeEvent_(incomingEvent) {
 
     event.dedup_key = buildDedupKey_(event.mailbox_id, event.thread_id, event.final_state);
 
-    var threadState = getThreadState_(event.mailbox_id, event.thread_id);
-    var suppress = shouldSuppressAlert_(threadState, event.final_state, cfg);
-    if (suppress.suppressed) {
-      event.reason_code = suppress.reason;
-      event.incident_id = threadState ? threadState.incident_id : '';
-      logEvent_(event);
-      return {status: 'suppressed', reason: suppress.reason, event: event};
-    }
-
-    var incidentId = threadState && threadState.incident_id ? threadState.incident_id : generateId_('inc');
-    event.incident_id = incidentId;
-
-    var chatMessageName = '';
-    if (!cfg.dry_run) {
-      try {
-        chatMessageName = postIncidentToChat_(event, cfg);
-      } catch (chatErr) {
-        event.degraded = true;
-        event.reason_code = ES_CONFIG.EVENT_REASON.CHAT_DELIVERY_FAILED;
-        logError_('processSpokeEvent.postIncidentToChat', chatErr, event);
-        logMetric_('chat_delivery_failed', 1, event);
+    var lockResult = withScriptLock_(function() {
+      var threadState = getThreadState_(event.mailbox_id, event.thread_id);
+      var suppress = shouldSuppressAlert_(threadState, event.final_state, cfg);
+      if (suppress.suppressed) {
+        return {suppressed: true, reason: suppress.reason, incident_id: threadState ? threadState.incident_id : ''};
       }
-    } else {
-      event.reason_code = ES_CONFIG.EVENT_REASON.DRY_RUN;
+
+      var incidentId = threadState && threadState.incident_id ? threadState.incident_id : generateId_('inc');
+
+      var chatMessageName = '';
+      if (!cfg.dry_run) {
+        try {
+          chatMessageName = postIncidentToChat_(event, cfg);
+        } catch (chatErr) {
+          chatMessageName = 'DELIVERY_FAILED';
+          event.degraded = true;
+          event.reason_code = ES_CONFIG.EVENT_REASON.CHAT_DELIVERY_FAILED;
+          logError_('processSpokeEvent.postIncidentToChat', chatErr, event);
+          logMetric_('chat_delivery_failed', 1, event);
+        }
+      } else {
+        event.reason_code = ES_CONFIG.EVENT_REASON.DRY_RUN;
+      }
+
+      var incidentStatus = event.final_state === ES_CONFIG.FINAL_STATE.ESCALATION
+        ? ES_CONFIG.INCIDENT_STATUS.ESCALATED
+        : ES_CONFIG.INCIDENT_STATUS.OPEN;
+
+      upsertThreadState_({
+        mailbox_id: event.mailbox_id,
+        thread_id: event.thread_id,
+        subject: event.subject,
+        last_sender: event.sender_email,
+        last_state: event.final_state,
+        incident_status: incidentStatus,
+        last_alerted_at: nowIso_(),
+        last_event_id: event.event_id,
+        last_dedup_key: event.dedup_key,
+        suppressed_fp: false,
+        undo_expires_at: '',
+        chat_message_name: chatMessageName,
+        last_action: '',
+        last_action_by: '',
+        last_action_at: '',
+        incident_id: incidentId,
+        manager_email: event.manager_email,
+        manager_name: event.manager_name,
+        recipient_confidence: event.recipient_confidence
+      });
+
+      return {suppressed: false, incident_id: incidentId, chatMessageName: chatMessageName};
+    });
+
+    if (lockResult.suppressed) {
+      event.reason_code = lockResult.reason;
+      event.incident_id = lockResult.incident_id;
+      logEvent_(event);
+      return {status: 'suppressed', reason: lockResult.reason, event: event};
     }
 
-    event.detect_to_alert_ms = new Date().getTime() - asUtcMs_(event.message_date);
-
-    var incidentStatus = event.final_state === ES_CONFIG.FINAL_STATE.ESCALATION
-      ? ES_CONFIG.INCIDENT_STATUS.ESCALATED
-      : ES_CONFIG.INCIDENT_STATUS.OPEN;
-
-    upsertThreadState_({
-      mailbox_id: event.mailbox_id,
-      thread_id: event.thread_id,
-      subject: event.subject,
-      last_sender: event.sender_email,
-      last_state: event.final_state,
-      incident_status: incidentStatus,
-      last_alerted_at: nowIso_(),
-      last_event_id: event.event_id,
-      last_dedup_key: event.dedup_key,
-      suppressed_fp: false,
-      undo_expires_at: '',
-      chat_message_name: chatMessageName,
-      last_action: '',
-      last_action_by: '',
-      last_action_at: '',
-      incident_id: incidentId,
-      manager_email: event.manager_email,
-      manager_name: event.manager_name,
-      recipient_confidence: event.recipient_confidence
-    });
+    event.incident_id = lockResult.incident_id;
+    var detectedAtMs = asUtcMs_(event.message_date);
+    if (!isNaN(detectedAtMs)) {
+      event.detect_to_alert_ms = Math.max(0, new Date().getTime() - detectedAtMs);
+    }
 
     if (!event.reason_code) {
       event.reason_code = ES_CONFIG.EVENT_REASON.ALERTED;
@@ -197,6 +225,7 @@ function normalizeSpokeEvent_(incomingEvent, scriptCfg) {
   event.reason_code = '';
   event.dedup_key = '';
   event.incident_id = '';
+  event.subject_urgency_override = false;
   event.detect_to_alert_ms = '';
   event.script_version = ES_CONFIG.VERSION;
   event.env = scriptCfg.projectEnv;
@@ -231,7 +260,7 @@ function getCachedRules_() {
   var raw = cache.get('rules_cache_v1');
   if (raw) {
     var parsed = safeJsonParse_(raw, null);
-    if (parsed && parsed.length !== undefined) {
+    if (Array.isArray(parsed)) {
       return parsed;
     }
   }
@@ -246,7 +275,7 @@ function getCachedManagerMap_() {
   var raw = cache.get('manager_map_cache_v1');
   if (raw) {
     var parsed = safeJsonParse_(raw, null);
-    if (parsed && parsed.length !== undefined) {
+    if (Array.isArray(parsed)) {
       return parsed;
     }
   }

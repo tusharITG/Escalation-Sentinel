@@ -1,5 +1,5 @@
 var ES_CONFIG = {
-  VERSION: '1.2.0',
+  VERSION: '1.3.0',
   SHEETS: {
     EVENTS_LOG: 'events_log',
     THREAD_STATE: 'thread_state',
@@ -36,11 +36,12 @@ var ES_CONFIG = {
     BELOW_THRESHOLD: 'below_threshold',
     API_UNAVAILABLE: 'api_unavailable',
     CHAT_DELIVERY_FAILED: 'chat_delivery_failed',
-    DRY_RUN: 'dry_run'
+    DRY_RUN: 'dry_run',
+    HARDLIST_MATCH: 'hardlist_match'
   },
   DEFAULTS: {
     poll_interval_min: 5,
-    lookback_min: 15,
+    lookback_min: 30,
     max_threads_per_run: 25,
     max_events_per_run: 10,
     spoke_max_run_ms: 240000,
@@ -149,6 +150,11 @@ function getRuntimeConfig_() {
   cfg.ignoreDomainsSet = csvToSet_(cfg.ignore_domains);
   cfg.internalDomainsSet = csvToSet_(cfg.internal_domains);
   cfg.monitoredAddressesSet = csvToSet_(joinCsvValues_(cfg.monitored_addresses, scriptCfg.mailboxId));
+
+  validateConfigSet_(cfg.ignore_emails, cfg.ignoreEmailsSet, 'ignore_emails');
+  validateConfigSet_(cfg.ignore_domains, cfg.ignoreDomainsSet, 'ignore_domains');
+  validateConfigSet_(cfg.internal_domains, cfg.internalDomainsSet, 'internal_domains');
+  validateConfigSet_(cfg.leadership_emails, cfg.leadershipEmailsSet, 'leadership_emails');
 
   cfg.poll_interval_min = numberOrDefault_(cfg.poll_interval_min, ES_CONFIG.DEFAULTS.poll_interval_min);
   cfg.lookback_min = numberOrDefault_(cfg.lookback_min, ES_CONFIG.DEFAULTS.lookback_min);
@@ -270,7 +276,7 @@ function csvToSet_(raw) {
     return set;
   }
 
-  raw.toString().split(',').forEach(function(item) {
+  raw.toString().split(/[,;\r\n]+/).forEach(function(item) {
     var normalized = item.trim().toLowerCase();
     if (normalized) {
       set[normalized] = true;
@@ -278,6 +284,25 @@ function csvToSet_(raw) {
   });
 
   return set;
+}
+
+function validateConfigSet_(rawCsv, setObj, fieldName) {
+  var raw = (rawCsv || '').toString().trim();
+  if (!raw) {
+    return;
+  }
+
+  var keys = Object.keys(setObj);
+  if (keys.length === 0) {
+    console.warn('[Config] "' + fieldName + '" has value but produced empty set — check for unsupported delimiters. Raw: ' + raw.slice(0, 120));
+  }
+
+  for (var i = 0; i < keys.length; i += 1) {
+    var entry = keys[i];
+    if (entry.indexOf('@') === -1 && entry.indexOf('.') === -1) {
+      console.warn('[Config] "' + fieldName + '" entry looks malformed (no @ or .): "' + entry + '"');
+    }
+  }
 }
 
 function numberOrDefault_(value, fallback) {
