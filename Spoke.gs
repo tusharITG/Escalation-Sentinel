@@ -79,7 +79,7 @@ function runSpokePolling() {
     logMetric_('spoke_run_early_stop', earlyStop, {mailbox_id: scriptCfg.mailboxId});
   }
 
-  return {
+  var runResult = {
     mode: mode,
     queried_threads: threads.length,
     delivered_events: deliveredCount,
@@ -90,6 +90,15 @@ function runSpokePolling() {
     early_stop: earlyStop || '',
     duration_ms: durationMs
   };
+
+  // Write heartbeat (non-fatal)
+  try {
+    writeHeartbeat_(scriptCfg.mailboxId, runResult);
+  } catch (hbErr) {
+    console.error('[Spoke] Heartbeat write failed: ' + (hbErr.message || String(hbErr)));
+  }
+
+  return runResult;
 }
 
 function deliverSpokeEvent_(mode, hubEndpoint, event) {

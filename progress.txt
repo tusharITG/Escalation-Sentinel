@@ -1,0 +1,106 @@
+# Escalation Sentinel — Phase I Enhancement Progress
+# Methodology: Ralphy (PRD → Implement → Test → Verify → Log → Next)
+
+[2026-03-05 F1] Fix Chat Card Delivery: DONE
+  - Added private_key newline normalization in getServiceAccountToken_() (\\n → \n)
+  - Added detailed error logging in postChatMessageByServiceAccount_()
+  - Added debugChatCardDelivery() step-by-step diagnostic function (6 steps)
+  - Added Debug Chat Card Delivery menu item in Admin.gs
+  - Added 3 new test cases: card structure validation, dispute label, space name edge cases
+  - Files changed: Chat.gs, Admin.gs, Tests.gs
+  - Files created: progress.txt
+
+[2026-03-05 F2] Incident Grouping by Client Domain: DONE
+  - Added INCIDENT_GROUPS sheet name to ES_CONFIG.SHEETS (Config.gs)
+  - Added ensureSheet_ for incident_groups with 12-column schema (SheetStore.gs)
+  - Added upsertIncidentGroup_(event) — domain-level aggregation with lock (SheetStore.gs)
+  - Added getIncidentGroups_() helper (SheetStore.gs)
+  - Added upsertIncidentGroup_ call in processSpokeEvent_ after lock result (IncidentEngine.gs)
+  - Added incident_groups + unique_managers to getDashboardData_() return payload (Dashboard.gs)
+  - Added "Incident Groups by Client Domain" table section with setIncidentGroups() renderer (DashboardView.html)
+  - Added 3 new test cases: incident_groups in dashboard data, unique_managers, zero-count filtering
+  - Files changed: Config.gs, SheetStore.gs, IncidentEngine.gs, Dashboard.gs, DashboardView.html, Tests.gs
+
+[2026-03-05 F3] FP Feedback Loop — Rule Weight Decay: DONE
+  - Added RULE_FP_STATS sheet name to ES_CONFIG.SHEETS (Config.gs)
+  - Added 3 new config keys: fp_rate_threshold (0.30), fp_weight_decay_factor (0.7), fp_min_matches_for_decay (5) (Config.gs)
+  - Added ensureSheet_ for rule_fp_stats with 8-column schema (SheetStore.gs)
+  - Extended thread_state headers with matched_rules, sender_domain columns (SheetStore.gs)
+  - Updated getThreadStateMap_ and upsertThreadState_ for 2 new columns (SheetStore.gs)
+  - Added incrementRuleMatchCounts_(matchedRuleIds) — per-rule match tracking (SheetStore.gs)
+  - Added incrementRuleFpCounts_(matchedRuleIds) — per-rule FP tracking with rate calc (SheetStore.gs)
+  - Added incrementRuleMatchCounts_ call after evaluateRules_ in processSpokeEvent_ (IncidentEngine.gs)
+  - Added matched_rules+sender_domain to upsertThreadState_ call in processSpokeEvent_ (IncidentEngine.gs)
+  - Added FP feedback in applyMarkFpAction_: calls incrementRuleFpCounts_ + applyFpWeightDecay_ (Chat.gs)
+  - Added matched_rules+sender_domain passthrough in applyMarkFpAction_ upsertThreadState_ (Chat.gs)
+  - Added applyFpWeightDecay_(cfg) — scans fp stats, decays eligible soft/high rules, clears cache (Rules.gs)
+  - Added 6 new test cases: hard rules never decayed, decay math, FP rate calc, min matches, config keys, sheet name
+  - Files changed: Config.gs, SheetStore.gs, IncidentEngine.gs, Chat.gs, Rules.gs, Tests.gs
+
+[2026-03-05 F4] Monitor the Monitor — Heartbeat System: DONE
+  - Added HEARTBEATS sheet name to ES_CONFIG.SHEETS (Config.gs)
+  - Added heartbeat_stale_multiplier config key (default 2.5) (Config.gs)
+  - Added ensureSheet_ for heartbeats with 6-column schema (SheetStore.gs)
+  - Added writeHeartbeat_(mailboxId, runResult) — upsert by mailbox_id (SheetStore.gs)
+  - Added getStaleHeartbeats_(staleThresholdMs) — returns stale spoke heartbeats (SheetStore.gs)
+  - Added heartbeat write at end of runSpokePolling() (Spoke.gs)
+  - Added postChatTextMessage_(spaceName, text) helper (Chat.gs)
+  - Added checkHeartbeats() — detects stale spokes, posts Chat alert (Admin.gs)
+  - Added installHeartbeatTrigger() — 10-minute trigger for checkHeartbeats (Admin.gs)
+  - Added menu items: 'Install Heartbeat Monitor', 'Check Heartbeats Now' (Admin.gs)
+  - Added 4 new test cases: stale detection, fresh not flagged, sheet name, config key
+  - Files changed: Config.gs, SheetStore.gs, Spoke.gs, Chat.gs, Admin.gs, Tests.gs
+
+[2026-03-05 F5] Tiered Notifications — Chat → Email Escalation: DONE
+  - Added escalation_email_delay_min (30, numeric) config key (Config.gs)
+  - Added escalation_email_enabled (true, boolean) config key (Config.gs)
+  - Extended thread_state headers with email_escalated_at column at position 22 (SheetStore.gs)
+  - Updated getThreadStateMap_ and upsertThreadState_ for email_escalated_at (SheetStore.gs)
+  - Added checkUnacknowledgedIncidents() — scans OPEN/ESCALATED incidents past delay, sends email, marks column 23 (Admin.gs)
+  - Added installEmailEscalationTrigger() — 10-minute trigger for checkUnacknowledgedIncidents (Admin.gs)
+  - Added menu items: 'Install Email Escalation Trigger', 'Check Unacknowledged Now' (Admin.gs)
+  - Added 5 new test cases: eligible incident detection, ACK_OPEN skipped, already-emailed skipped, feature toggle, config keys
+  - Files changed: Config.gs, SheetStore.gs, Admin.gs, Tests.gs
+
+[2026-03-05 F6] Centralized Spoke Management Sidebar: DONE
+  - Added SPOKES sheet name to ES_CONFIG.SHEETS (Config.gs)
+  - Added ensureSheet_ for spokes with 10-column schema (SheetStore.gs)
+  - Created SpokeManager.gs with: openSpokeManagerSidebar(), getSpokeList(), loadHeartbeatMap_(),
+    getSpokeHealth_(), addSpoke(), updateSpokeStatus(), removeSpoke(), generateSpokeSetupScript()
+  - Created SpokeManagerView.html — clean sidebar UI with:
+    - Add Spoke form (mailbox_id, display_name, internal_domains, monitored_addresses, notes)
+    - Spoke list with health badges (healthy/stale/warning/disabled/unknown)
+    - Heartbeat data enrichment (last seen, events, errors, duration)
+    - Enable/Disable toggle per spoke
+    - Setup Script generator with copy-to-clipboard modal
+    - Status bar for operation feedback
+  - Added 'Open Spoke Manager' menu item in Admin.gs
+  - Added 7 new test cases: sheet name, addSpoke validation (missing/invalid email), updateSpokeStatus validation,
+    generateSpokeSetupScript content, getSpokeHealth_ disabled/unknown states
+  - Files changed: Config.gs, SheetStore.gs, Admin.gs, Tests.gs
+  - Files created: SpokeManager.gs, SpokeManagerView.html
+
+[2026-03-05 F7] Dashboard Overhaul — Apple-like Redesign: DONE
+  - Complete CSS rewrite: Apple-inspired design system (#000 dark base, #f2f2f7 light),
+    backdrop-filter blur, 14px radius, cubic-bezier transitions, gradient KPI values,
+    pulsing health dot, hover lift effects, print stylesheet
+  - KPI grid: 4 columns (not 8), 2.75rem values with color-coded escalation/dispute/risk,
+    responsive to 2→1 columns on tablet→mobile
+  - Filter bar: Sticky filter bar with Manager dropdown, Severity dropdown, Date range pickers,
+    Apply/Clear buttons, filter summary display, sessionStorage persistence
+  - Export: CSV export builds filtered data as Blob URL download, Print/PDF via window.print()
+    with @media print stylesheet that hides controls
+  - Incident drill-down: Clickable rows expand to show incident_id, sender_domain, rule_score,
+    matched_rules, api_label, api_confidence, last_action, email_escalated_at, email snippet
+  - Health status indicator: Pulsing green/yellow/red dot in topbar from spoke heartbeat data
+  - Bar charts: Gradient fills with bar-count labels above, shortDate formatting
+  - Relative time display: "Just now", "5m ago", "2h ago" format
+  - Filter logic: Client-side filtering of incidents and timeline by manager, severity, date range
+  - Status pills: Compact operational metrics (FP, ignored, degraded, low conf, top manager)
+  - Dashboard.gs: Enriched active_incidents with sender_domain, matched_rules, redacted_snippet,
+    rule_score, api_label, api_confidence, email_escalated_at
+  - Dashboard.gs: Added spoke_health array from heartbeats with health status calculation
+  - Dashboard.gs: Added findEventField_(incidentId, events, field) helper
+  - Added 6 new test cases: spoke_health array, unique_managers, enriched incident fields,
+    findEventField_ edge cases (missing/found), incident_groups in data
+  - Files changed: Dashboard.gs, DashboardView.html, Tests.gs

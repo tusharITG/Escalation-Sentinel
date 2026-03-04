@@ -44,6 +44,13 @@ function processSpokeEvent_(incomingEvent) {
     event.rule_score = evalResult.score;
     event.matched_rules = evalResult.matched_rules;
     event.hardlist_match = evalResult.hardlist_match;
+
+    // Track rule match counts for FP feedback loop (non-fatal)
+    try {
+      incrementRuleMatchCounts_(evalResult.matched_rules);
+    } catch (matchCountErr) {
+      logError_('processSpokeEvent.incrementRuleMatchCounts', matchCountErr, event);
+    }
     event.rule_state = stateForRuleScore_(event.rule_score, cfg);
     event.api_status = 'skipped';
     event.api_label = '';
@@ -155,7 +162,9 @@ function processSpokeEvent_(incomingEvent) {
         incident_id: incidentId,
         manager_email: event.manager_email,
         manager_name: event.manager_name,
-        recipient_confidence: event.recipient_confidence
+        recipient_confidence: event.recipient_confidence,
+        matched_rules: (event.matched_rules || []).join(','),
+        sender_domain: event.sender_domain || ''
       });
 
       return {suppressed: false, incident_id: incidentId, chatMessageName: chatMessageName};
@@ -169,6 +178,14 @@ function processSpokeEvent_(incomingEvent) {
     }
 
     event.incident_id = lockResult.incident_id;
+
+    // Upsert incident group by sender domain (non-fatal)
+    try {
+      upsertIncidentGroup_(event);
+    } catch (groupErr) {
+      logError_('processSpokeEvent.upsertIncidentGroup', groupErr, event);
+    }
+
     var detectedAtMs = asUtcMs_(event.message_date);
     if (!isNaN(detectedAtMs)) {
       event.detect_to_alert_ms = Math.max(0, new Date().getTime() - detectedAtMs);

@@ -23,7 +23,8 @@ function ensureSheetsAndHeaders_(ss) {
   ensureSheet_(ss, ES_CONFIG.SHEETS.THREAD_STATE, [
     'updated_at', 'mailbox_id', 'thread_id', 'subject', 'last_sender', 'last_state', 'incident_status',
     'last_alerted_at', 'last_event_id', 'last_dedup_key', 'suppressed_fp', 'undo_expires_at', 'chat_message_name',
-    'last_action', 'last_action_by', 'last_action_at', 'incident_id', 'manager_email', 'manager_name', 'recipient_confidence'
+    'last_action', 'last_action_by', 'last_action_at', 'incident_id', 'manager_email', 'manager_name', 'recipient_confidence',
+    'matched_rules', 'sender_domain', 'email_escalated_at'
   ]);
 
   ensureSheet_(ss, ES_CONFIG.SHEETS.ACTION_AUDIT, [
@@ -43,6 +44,22 @@ function ensureSheetsAndHeaders_(ss) {
   ensureSheet_(ss, ES_CONFIG.SHEETS.RULES, ['rule_id', 'enabled', 'category', 'weight', 'type', 'pattern', 'severity', 'notes']);
   ensureSheet_(ss, ES_CONFIG.SHEETS.IGNORE_SENDERS, ['type', 'value', 'enabled', 'notes', 'updated_by', 'updated_at']);
   ensureSheet_(ss, ES_CONFIG.SHEETS.MANAGER_MAP, ['client_domain', 'manager_email', 'manager_name', 'enabled', 'notes', 'updated_by', 'updated_at']);
+  ensureSheet_(ss, ES_CONFIG.SHEETS.HEARTBEATS, [
+    'mailbox_id', 'last_heartbeat_at', 'last_run_status', 'events_delivered', 'errors', 'duration_ms'
+  ]);
+  ensureSheet_(ss, ES_CONFIG.SHEETS.RULE_FP_STATS, [
+    'rule_id', 'total_matches', 'fp_matches', 'fp_rate',
+    'original_weight', 'current_weight', 'last_decay_at', 'decay_count'
+  ]);
+  ensureSheet_(ss, ES_CONFIG.SHEETS.SPOKES, [
+    'mailbox_id', 'display_name', 'internal_domains', 'monitored_addresses',
+    'status', 'script_project_id', 'deployment_url', 'added_by', 'added_at', 'notes'
+  ]);
+  ensureSheet_(ss, ES_CONFIG.SHEETS.INCIDENT_GROUPS, [
+    'updated_at', 'group_id', 'sender_domain', 'incident_count', 'open_incident_count',
+    'latest_incident_id', 'latest_subject', 'latest_state', 'latest_alerted_at',
+    'manager_email', 'manager_name', 'first_seen_at'
+  ]);
 }
 
 function ensureSheet_(ss, name, headers) {
@@ -261,7 +278,10 @@ function getThreadStateMap_() {
       incident_id: row[16],
       manager_email: row[17],
       manager_name: row[18],
-      recipient_confidence: row[19]
+      recipient_confidence: row[19],
+      matched_rules: row[20] || '',
+      sender_domain: row[21] || '',
+      email_escalated_at: row[22] || ''
     };
   }
 
@@ -293,7 +313,10 @@ function upsertThreadState_(state) {
       state.incident_id || '',
       state.manager_email || 'unassigned@local',
       state.manager_name || 'Unassigned',
-      state.recipient_confidence || 'none'
+      state.recipient_confidence || 'none',
+      state.matched_rules || '',
+      state.sender_domain || '',
+      state.email_escalated_at || ''
     ];
 
     if (existing) {
@@ -380,6 +403,207 @@ function getLatestActionAuditForIncident_(incidentId) {
 
   return null;
 }
+
+// ── Incident Groups ──────────────────────────────────────────────────
+
+function upsertIncidentGroup_(event) {
+  return withScriptLock_(function() {
+    var ss = getSpreadsheet_();
+    var sheet = ss.getSheetByName(ES_CONFIG.SHEETS.INCIDENT_GROUPS);
+    if (!sheet) return;
+
+    var domain = (event.sender_domain || '').toLowerCase();
+    if (!domain) return;
+
+    var values = sheet.getDataRange().getValues();
+    var existingRow = -1;
+
+    for (var i = 1; i < values.length; i++) {
+      if ((values[i][2] || '').toString().toLowerCase() === domain) {
+        existingRow = i + 1;
+        break;
+      }
+    }
+
+    if (existingRow > 0) {
+      var currentCount = Number(values[existingRow - 1][3] || 0) + 1;
+      var openCount = Number(values[existingRow - 1][4] || 0);
+      var incidentStatus = event.incident_status || ES_CONFIG.INCIDENT_STATUS.OPEN;
+      if (incidentStatus !== ES_CONFIG.INCIDENT_STATUS.FP_MARKED) {
+        openCount += 1;
+      }
+      sheet.getRange(existingRow, 1, 1, 12).setValues([[
+        nowIso_(),
+        values[existingRow - 1][1],  // preserve group_id
+        domain,
+        currentCount,
+        openCount,
+        event.incident_id || '',
+        event.subject || '',
+        event.final_state || '',
+        nowIso_(),
+        event.manager_email || 'unassigned@local',
+        event.manager_name || 'Unassigned',
+        values[existingRow - 1][11]  // preserve first_seen_at
+      ]]);
+    } else {
+      var groupId = generateId_('grp');
+      sheet.appendRow([
+        nowIso_(),
+        groupId,
+        domain,
+        1,
+        1,
+        event.incident_id || '',
+        event.subject || '',
+        event.final_state || '',
+        nowIso_(),
+        event.manager_email || 'unassigned@local',
+        event.manager_name || 'Unassigned',
+        nowIso_()
+      ]);
+    }
+  });
+}
+
+function getIncidentGroups_() {
+  var ss = getSpreadsheet_();
+  return loadSheetObjects_(ss, ES_CONFIG.SHEETS.INCIDENT_GROUPS);
+}
+
+// ── Heartbeats ──────────────────────────────────────────────────────
+
+function writeHeartbeat_(mailboxId, runResult) {
+  var ss = getSpreadsheet_();
+  var sheet = ss.getSheetByName(ES_CONFIG.SHEETS.HEARTBEATS);
+  if (!sheet) return;
+
+  var values = sheet.getDataRange().getValues();
+  var existingRow = -1;
+
+  for (var i = 1; i < values.length; i++) {
+    if ((values[i][0] || '').toString().toLowerCase() === (mailboxId || '').toLowerCase()) {
+      existingRow = i + 1;
+      break;
+    }
+  }
+
+  var runStatus = runResult.early_stop || 'ok';
+  var row = [
+    mailboxId || '',
+    nowIso_(),
+    runStatus,
+    Number(runResult.delivered_events || 0),
+    Number(runResult.errors || 0),
+    Number(runResult.duration_ms || 0)
+  ];
+
+  if (existingRow > 0) {
+    sheet.getRange(existingRow, 1, 1, 6).setValues([row]);
+  } else {
+    sheet.appendRow(row);
+  }
+}
+
+function getStaleHeartbeats_(staleThresholdMs) {
+  var ss = getSpreadsheet_();
+  var sheet = ss.getSheetByName(ES_CONFIG.SHEETS.HEARTBEATS);
+  if (!sheet || sheet.getLastRow() <= 1) return [];
+
+  var values = sheet.getDataRange().getValues();
+  var now = new Date().getTime();
+  var stale = [];
+
+  for (var i = 1; i < values.length; i++) {
+    var lastBeat = new Date(values[i][1] || 0);
+    if (isNaN(lastBeat.getTime())) continue;
+
+    var ageMs = now - lastBeat.getTime();
+    if (ageMs > staleThresholdMs) {
+      stale.push({
+        mailbox_id: values[i][0] || '',
+        last_heartbeat_at: values[i][1] || '',
+        last_run_status: values[i][2] || '',
+        events_delivered: Number(values[i][3] || 0),
+        errors: Number(values[i][4] || 0),
+        duration_ms: Number(values[i][5] || 0),
+        age_ms: ageMs
+      });
+    }
+  }
+
+  return stale;
+}
+
+// ── Rule FP Stats ────────────────────────────────────────────────────
+
+function incrementRuleMatchCounts_(matchedRuleIds) {
+  if (!matchedRuleIds || !matchedRuleIds.length) return;
+
+  var ss = getSpreadsheet_();
+  var sheet = ss.getSheetByName(ES_CONFIG.SHEETS.RULE_FP_STATS);
+  if (!sheet) return;
+
+  var values = sheet.getDataRange().getValues();
+  var ruleRowMap = {};
+  for (var i = 1; i < values.length; i++) {
+    ruleRowMap[String(values[i][0] || '').trim()] = i + 1;
+  }
+
+  // Load rules to get original weights for new entries
+  var rulesMap = {};
+  try {
+    var rules = getCachedRules_();
+    for (var r = 0; r < rules.length; r++) {
+      rulesMap[rules[r].rule_id] = rules[r].weight;
+    }
+  } catch (e) { /* non-fatal */ }
+
+  for (var j = 0; j < matchedRuleIds.length; j++) {
+    var ruleId = matchedRuleIds[j];
+    var existingRowNum = ruleRowMap[ruleId];
+
+    if (existingRowNum) {
+      var currentTotal = Number(values[existingRowNum - 1][1] || 0) + 1;
+      var fpMatches = Number(values[existingRowNum - 1][2] || 0);
+      var fpRate = currentTotal > 0 ? Number((fpMatches / currentTotal).toFixed(4)) : 0;
+      sheet.getRange(existingRowNum, 2, 1, 3).setValues([[currentTotal, fpMatches, fpRate]]);
+    } else {
+      var originalWeight = rulesMap[ruleId] || 0;
+      sheet.appendRow([ruleId, 1, 0, 0, originalWeight, originalWeight, '', 0]);
+      ruleRowMap[ruleId] = sheet.getLastRow();
+    }
+  }
+}
+
+function incrementRuleFpCounts_(matchedRuleIds) {
+  if (!matchedRuleIds || !matchedRuleIds.length) return;
+
+  var ss = getSpreadsheet_();
+  var sheet = ss.getSheetByName(ES_CONFIG.SHEETS.RULE_FP_STATS);
+  if (!sheet) return;
+
+  var values = sheet.getDataRange().getValues();
+  var ruleRowMap = {};
+  for (var i = 1; i < values.length; i++) {
+    ruleRowMap[String(values[i][0] || '').trim()] = i + 1;
+  }
+
+  for (var j = 0; j < matchedRuleIds.length; j++) {
+    var ruleId = matchedRuleIds[j];
+    var existingRowNum = ruleRowMap[ruleId];
+
+    if (existingRowNum) {
+      var totalMatches = Number(values[existingRowNum - 1][1] || 0);
+      var fpMatches = Number(values[existingRowNum - 1][2] || 0) + 1;
+      var fpRate = totalMatches > 0 ? Number((fpMatches / totalMatches).toFixed(4)) : 0;
+      sheet.getRange(existingRowNum, 3, 1, 2).setValues([[fpMatches, fpRate]]);
+    }
+    // If no existing row, skip — can't have FP without a match first
+  }
+}
+
+// ── Retention ────────────────────────────────────────────────────────
 
 function cleanupRetention_() {
   var cfg = getRuntimeConfig_();

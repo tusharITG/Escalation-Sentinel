@@ -160,6 +160,80 @@ function matchesRule_(text, rule) {
 }
 
 
+// ── FP Weight Decay ──────────────────────────────────────────────
+
+/**
+ * Scans rule_fp_stats for rules whose fp_rate exceeds the configured threshold
+ * (with minimum sample size). For each eligible rule (non-hard severity),
+ * applies a decay factor to the rule weight in the rules sheet.
+ * Clears rules cache after any changes.
+ */
+function applyFpWeightDecay_(cfg) {
+  var ss = getSpreadsheet_();
+  var statsSheet = ss.getSheetByName(ES_CONFIG.SHEETS.RULE_FP_STATS);
+  if (!statsSheet || statsSheet.getLastRow() <= 1) return;
+
+  var rulesSheet = ss.getSheetByName(ES_CONFIG.SHEETS.RULES);
+  if (!rulesSheet || rulesSheet.getLastRow() <= 1) return;
+
+  var threshold = cfg.fp_rate_threshold || 0.30;
+  var decayFactor = cfg.fp_weight_decay_factor || 0.7;
+  var minMatches = cfg.fp_min_matches_for_decay || 5;
+
+  // Build map of rule rows in rules sheet (rule_id → {rowIndex, severity, weight})
+  var rulesData = rulesSheet.getRange(2, 1, rulesSheet.getLastRow() - 1, 8).getValues();
+  var rulesMap = {};
+  for (var r = 0; r < rulesData.length; r++) {
+    var rId = String(rulesData[r][0] || '').trim();
+    if (!rId) continue;
+    rulesMap[rId] = {
+      rowIndex: r + 2,
+      severity: (rulesData[r][6] || '').toString().toLowerCase(),
+      weight: Number(rulesData[r][3] || 0)
+    };
+  }
+
+  // Scan fp stats
+  var statsData = statsSheet.getRange(2, 1, statsSheet.getLastRow() - 1, 8).getValues();
+  var decayed = 0;
+
+  for (var s = 0; s < statsData.length; s++) {
+    var ruleId = String(statsData[s][0] || '').trim();
+    var totalMatches = Number(statsData[s][1] || 0);
+    var fpRate = Number(statsData[s][3] || 0);
+    var currentWeight = Number(statsData[s][5] || 0);
+    var decayCount = Number(statsData[s][7] || 0);
+
+    if (totalMatches < minMatches) continue;
+    if (fpRate < threshold) continue;
+
+    var ruleInfo = rulesMap[ruleId];
+    if (!ruleInfo) continue;
+    if (ruleInfo.severity === 'hard') continue; // Never decay hard rules
+
+    var newWeight = Number((ruleInfo.weight * decayFactor).toFixed(4));
+    if (newWeight < 0.01) newWeight = 0.01; // Floor to prevent zeroing
+
+    // Update rules sheet weight (column 4 = index 3, 1-based column 4)
+    rulesSheet.getRange(ruleInfo.rowIndex, 4).setValue(newWeight);
+
+    // Update stats sheet: current_weight, last_decay_at, decay_count
+    var statsRowNum = s + 2;
+    statsSheet.getRange(statsRowNum, 6, 1, 3).setValues([[newWeight, nowIso_(), decayCount + 1]]);
+
+    console.log('[Rules] FP weight decay: ' + ruleId + ' weight ' + ruleInfo.weight.toFixed(4) + ' → ' + newWeight + ' (fp_rate=' + fpRate.toFixed(4) + ', matches=' + totalMatches + ')');
+    decayed++;
+  }
+
+  // Clear rules cache if any decay applied
+  if (decayed > 0) {
+    try {
+      CacheService.getScriptCache().remove('rules_cache_v1');
+    } catch (e) { /* non-fatal */ }
+    console.log('[Rules] FP decay applied to ' + decayed + ' rule(s). Cache cleared.');
+  }
+}
+
 // ── Migration: Seed Missing Default Rules ─────────────────────────
 
 /**

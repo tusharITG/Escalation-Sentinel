@@ -6,210 +6,481 @@
     <title>Escalation Sentinel</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
     <style>
+      /* ══════════════════════════════════════════════════════════════
+         DESIGN SYSTEM — Apple-inspired Escalation Sentinel Dashboard
+         ══════════════════════════════════════════════════════════════ */
       :root {
-        --bg-base: #0b0f16;
-        --bg-elevated: #111827;
-        --bg-surface: #1a2233;
-        --bg-surface-hover: #1f2b3f;
-        --bg-overlay: rgba(11, 15, 22, 0.85);
-        --border-subtle: rgba(148, 163, 184, 0.08);
-        --border-default: rgba(148, 163, 184, 0.14);
-        --border-emphasis: rgba(148, 163, 184, 0.25);
-        --text-primary: #f0f4f8;
-        --text-secondary: #94a3b8;
-        --text-tertiary: #64748b;
-        --accent-primary: #c9956b;
-        --accent-primary-hover: #d4a87e;
-        --accent-secondary: #6b8cc9;
-        --status-success: #34d399;
-        --status-warn: #fbbf24;
-        --status-error: #f87171;
-        --escalation: #f87171;
-        --dispute: #fbbf24;
-        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-        --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
-        --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
+        /* Dark mode (default) */
+        --bg-base: #000000;
+        --bg-elevated: #1c1c1e;
+        --bg-surface: #2c2c2e;
+        --bg-surface-hover: #3a3a3c;
+        --bg-overlay: rgba(0, 0, 0, 0.72);
+        --bg-glass: rgba(28, 28, 30, 0.72);
+        --border-subtle: rgba(255, 255, 255, 0.06);
+        --border-default: rgba(255, 255, 255, 0.1);
+        --border-emphasis: rgba(255, 255, 255, 0.18);
+        --text-primary: #f2f2f7;
+        --text-secondary: #98989d;
+        --text-tertiary: #636366;
+        --accent: #0a84ff;
+        --accent-hover: #409cff;
+        --accent-bg: rgba(10, 132, 255, 0.12);
+        --escalation: #ff453a;
+        --escalation-bg: rgba(255, 69, 58, 0.12);
+        --dispute: #ff9f0a;
+        --dispute-bg: rgba(255, 159, 10, 0.12);
+        --success: #30d158;
+        --success-bg: rgba(48, 209, 88, 0.12);
+        --warning: #ffd60a;
+        --warning-bg: rgba(255, 214, 10, 0.12);
+        --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.3), 0 0 1px rgba(255, 255, 255, 0.06) inset;
+        --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.5);
+        --blur: blur(20px);
         --space-xs: 4px; --space-sm: 8px; --space-md: 16px;
-        --space-lg: 24px; --space-xl: 32px;
-        --radius-sm: 6px; --radius-md: 12px; --radius-lg: 16px;
+        --space-lg: 24px; --space-xl: 32px; --space-2xl: 48px;
+        --radius-sm: 8px; --radius-md: 14px; --radius-lg: 20px;
         --radius-full: 9999px;
-        --shimmer-bg: linear-gradient(90deg, var(--bg-surface) 25%, var(--bg-surface-hover) 50%, var(--bg-surface) 75%);
+        --transition: cubic-bezier(0.25, 0.1, 0.25, 1);
       }
+
       body.light {
-        --bg-base: #f8fafc;
+        --bg-base: #f2f2f7;
         --bg-elevated: #ffffff;
-        --bg-surface: #f1f5f9;
-        --bg-surface-hover: #e2e8f0;
-        --bg-overlay: rgba(248, 250, 252, 0.85);
-        --border-subtle: rgba(15, 23, 42, 0.05);
-        --border-default: rgba(15, 23, 42, 0.1);
-        --border-emphasis: rgba(15, 23, 42, 0.2);
-        --text-primary: #0f172a;
-        --text-secondary: #475569;
-        --text-tertiary: #94a3b8;
-        --accent-primary: #92643f;
-        --accent-primary-hover: #7a5434;
-        --accent-secondary: #4a6da8;
-        --escalation: #dc2626;
-        --dispute: #d97706;
-        --status-success: #059669;
-        --status-warn: #d97706;
-        --status-error: #dc2626;
-        --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
-        --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.1);
-        --shimmer-bg: linear-gradient(90deg, var(--bg-surface) 25%, var(--bg-surface-hover) 50%, var(--bg-surface) 75%);
+        --bg-surface: #f2f2f7;
+        --bg-surface-hover: #e5e5ea;
+        --bg-overlay: rgba(242, 242, 247, 0.72);
+        --bg-glass: rgba(255, 255, 255, 0.72);
+        --border-subtle: rgba(0, 0, 0, 0.04);
+        --border-default: rgba(0, 0, 0, 0.08);
+        --border-emphasis: rgba(0, 0, 0, 0.15);
+        --text-primary: #1c1c1e;
+        --text-secondary: #636366;
+        --text-tertiary: #98989d;
+        --accent: #007aff;
+        --accent-hover: #0056b3;
+        --accent-bg: rgba(0, 122, 255, 0.08);
+        --escalation: #ff3b30;
+        --escalation-bg: rgba(255, 59, 48, 0.08);
+        --dispute: #ff9500;
+        --dispute-bg: rgba(255, 149, 0, 0.08);
+        --success: #34c759;
+        --success-bg: rgba(52, 199, 89, 0.08);
+        --warning: #ff9500;
+        --warning-bg: rgba(255, 149, 0, 0.08);
+        --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.08);
+        --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.12);
       }
+
       * { box-sizing: border-box; margin: 0; padding: 0; }
+
       body {
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
         background: var(--bg-base);
         color: var(--text-primary);
         min-height: 100vh;
-        padding: var(--space-lg);
+        padding: var(--space-xl);
         line-height: 1.5;
+        transition: background-color 300ms var(--transition), color 300ms var(--transition);
       }
-      .shell { max-width: 1400px; margin: 0 auto; display: grid; gap: var(--space-md); }
 
-      /* --- Topbar --- */
-      .topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); flex-wrap: wrap; }
-      .brand h1 { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em; }
-      .brand small { color: var(--text-secondary); font-size: 0.8125rem; display: block; margin-top: var(--space-xs); }
-      .actions { display: flex; gap: var(--space-sm); flex-wrap: wrap; }
+      .shell { max-width: 1440px; margin: 0 auto; display: grid; gap: var(--space-lg); }
+
+      /* ── Topbar ───────────────────────────── */
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-md);
+        flex-wrap: wrap;
+        padding-bottom: var(--space-md);
+      }
+      .brand { display: flex; align-items: center; gap: var(--space-md); }
+      .brand h1 {
+        font-size: 1.5rem;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        background: linear-gradient(135deg, var(--accent), var(--escalation));
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+      }
+      .brand small {
+        color: var(--text-tertiary);
+        font-size: 0.8125rem;
+        display: block;
+        margin-top: 2px;
+      }
+      .health-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        display: inline-block;
+        margin-right: 6px;
+        animation: pulse 2s ease infinite;
+      }
+      .health-dot.ok { background: var(--success); box-shadow: 0 0 6px var(--success); }
+      .health-dot.warn { background: var(--warning); box-shadow: 0 0 6px var(--warning); }
+      .health-dot.error { background: var(--escalation); box-shadow: 0 0 6px var(--escalation); }
+
+      .actions { display: flex; gap: var(--space-sm); flex-wrap: wrap; align-items: center; }
+
       .btn {
         border: 1px solid var(--border-default);
-        background: var(--bg-surface);
+        background: var(--bg-glass);
+        backdrop-filter: var(--blur);
+        -webkit-backdrop-filter: var(--blur);
         color: var(--text-primary);
         border-radius: var(--radius-sm);
-        padding: var(--space-sm) var(--space-md);
-        font: 500 0.8125rem/1 'Inter', sans-serif;
+        padding: 8px 16px;
+        font: 500 0.8125rem/1.2 'Inter', sans-serif;
         cursor: pointer;
-        transition: background-color 150ms ease, border-color 150ms ease;
+        transition: all 300ms var(--transition);
+        white-space: nowrap;
       }
-      .btn:hover { background: var(--bg-surface-hover); border-color: var(--border-emphasis); }
-      .btn:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+      .btn:hover { background: var(--bg-surface-hover); border-color: var(--border-emphasis); transform: translateY(-1px); }
+      .btn:active { transform: translateY(0); }
+      .btn-accent {
+        background: var(--accent);
+        color: #fff;
+        border-color: transparent;
+      }
+      .btn-accent:hover { background: var(--accent-hover); }
 
-      /* --- Cards --- */
+      /* ── Filter Bar ────────────────────────── */
+      .filter-bar {
+        display: flex;
+        gap: var(--space-sm);
+        align-items: center;
+        flex-wrap: wrap;
+        padding: var(--space-md);
+        background: var(--bg-glass);
+        backdrop-filter: var(--blur);
+        -webkit-backdrop-filter: var(--blur);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+        position: sticky;
+        top: 0;
+        z-index: 50;
+      }
+      .filter-bar select,
+      .filter-bar input[type="date"] {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-default);
+        color: var(--text-primary);
+        border-radius: var(--radius-sm);
+        padding: 7px 12px;
+        font: 400 0.8125rem/1.2 'Inter', sans-serif;
+        transition: border-color 200ms var(--transition);
+      }
+      .filter-bar select:focus,
+      .filter-bar input[type="date"]:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--accent-bg);
+      }
+      .filter-label {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--text-tertiary);
+      }
+      .filter-group { display: flex; flex-direction: column; gap: 2px; }
+      .filter-spacer { flex: 1; }
+
+      /* ── Cards ──────────────────────────────── */
       .card {
         background: var(--bg-elevated);
         border: 1px solid var(--border-subtle);
         border-radius: var(--radius-md);
         padding: var(--space-lg);
-        box-shadow: var(--shadow-md);
+        box-shadow: var(--shadow-card);
+        backdrop-filter: var(--blur);
+        -webkit-backdrop-filter: var(--blur);
         opacity: 0;
         transform: translateY(8px);
-        animation: fadeUp 400ms ease forwards;
+        animation: fadeUp 500ms var(--transition) forwards;
       }
       .panel-title {
-        font-size: 0.9375rem;
-        font-weight: 600;
+        font-size: 0.75rem;
+        font-weight: 700;
         text-transform: uppercase;
-        letter-spacing: 0.06em;
-        color: var(--text-secondary);
-        margin-bottom: var(--space-md);
+        letter-spacing: 0.08em;
+        color: var(--text-tertiary);
+        margin-bottom: var(--space-lg);
       }
 
-      /* --- KPI Grid --- */
-      .kpis { display: grid; grid-template-columns: repeat(8, minmax(130px, 1fr)); gap: var(--space-sm); }
-      .kpi-title { color: var(--text-tertiary); font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; }
-      .kpi-value { font-size: 1.75rem; font-weight: 700; margin-top: var(--space-sm); letter-spacing: -0.02em; }
-      .kpi-sub { margin-top: var(--space-xs); font-size: 0.75rem; color: var(--text-secondary); }
+      /* ── KPI Grid ──────────────────────────── */
+      .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-md); }
+      .kpi-card {
+        background: var(--bg-elevated);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+        padding: var(--space-lg);
+        box-shadow: var(--shadow-card);
+        opacity: 0;
+        transform: translateY(8px);
+        animation: fadeUp 500ms var(--transition) forwards;
+        transition: transform 300ms var(--transition), box-shadow 300ms var(--transition);
+      }
+      .kpi-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+      .kpi-title {
+        color: var(--text-tertiary);
+        font-size: 0.6875rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        font-weight: 700;
+      }
+      .kpi-value {
+        font-size: 2.75rem;
+        font-weight: 800;
+        margin-top: var(--space-sm);
+        letter-spacing: -0.04em;
+        line-height: 1.1;
+      }
+      .kpi-value.esc { color: var(--escalation); }
+      .kpi-value.dis { color: var(--dispute); }
+      .kpi-value.risk { color: var(--accent); }
+      .kpi-sub {
+        margin-top: var(--space-sm);
+        font-size: 0.75rem;
+        color: var(--text-secondary);
+      }
 
-      /* --- Charts --- */
+      /* ── Charts ─────────────────────────────── */
       .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); }
       .grid-main { display: grid; grid-template-columns: 2.4fr 1fr; gap: var(--space-md); }
-      .trend { display: flex; gap: var(--space-sm); align-items: flex-end; min-height: 130px; }
+
+      .trend { display: flex; gap: var(--space-sm); align-items: flex-end; min-height: 140px; }
       .bar-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: var(--space-xs); }
       .bar {
         width: 100%;
-        border-radius: var(--radius-sm) var(--radius-sm) 2px 2px;
-        background: linear-gradient(180deg, var(--accent-primary), var(--escalation));
+        border-radius: 6px 6px 3px 3px;
         min-height: 4px;
         transform-origin: bottom;
         transform: scaleY(0);
-        animation: barGrow 500ms ease forwards;
+        animation: barGrow 600ms var(--transition) forwards;
       }
-      .bar-label { font-size: 0.6875rem; color: var(--text-tertiary); font-family: 'JetBrains Mono', monospace; }
+      .bar.dispute-bar { background: linear-gradient(180deg, var(--dispute), rgba(255, 159, 10, 0.5)); }
+      .bar.escalation-bar { background: linear-gradient(180deg, var(--escalation), rgba(255, 69, 58, 0.5)); }
+      .bar.mixed-bar { background: linear-gradient(180deg, var(--accent), rgba(10, 132, 255, 0.5)); }
+      .bar-label {
+        font-size: 0.625rem;
+        color: var(--text-tertiary);
+        font-family: 'JetBrains Mono', monospace;
+        font-weight: 500;
+      }
+      .bar-count {
+        font-size: 0.6875rem;
+        color: var(--text-secondary);
+        font-weight: 600;
+        font-family: 'JetBrains Mono', monospace;
+      }
 
-      /* --- Table --- */
+      /* ── Table ──────────────────────────────── */
       table { width: 100%; border-collapse: collapse; }
-      th, td { text-align: left; font-size: 0.8125rem; padding: 10px 8px; border-bottom: 1px solid var(--border-subtle); }
-      th { color: var(--text-tertiary); font-weight: 600; font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.06em; }
+      th, td {
+        text-align: left;
+        font-size: 0.8125rem;
+        padding: 12px 10px;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+      th {
+        color: var(--text-tertiary);
+        font-weight: 700;
+        font-size: 0.625rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        position: sticky;
+        top: 0;
+        background: var(--bg-elevated);
+      }
+      tr { transition: background 200ms var(--transition); }
+      tr:hover { background: var(--bg-surface); }
+      tr.clickable { cursor: pointer; }
 
-      /* --- Badges --- */
+      /* ── Badges ─────────────────────────────── */
       .badge {
         display: inline-block;
         padding: 3px 10px;
         border-radius: var(--radius-full);
-        font-size: 0.6875rem;
-        font-weight: 600;
+        font-size: 0.625rem;
+        font-weight: 700;
         letter-spacing: 0.04em;
+        text-transform: uppercase;
       }
-      .badge.escalation { background: rgba(248, 113, 113, 0.12); color: var(--escalation); }
-      .badge.dispute { background: rgba(251, 191, 36, 0.12); color: var(--dispute); }
-      .badge.degraded { background: rgba(251, 191, 36, 0.12); color: var(--status-warn); }
-      .badge.low { background: rgba(251, 191, 36, 0.12); color: var(--status-warn); }
-      .badge.high { background: rgba(52, 211, 153, 0.12); color: var(--status-success); }
+      .badge.escalation { background: var(--escalation-bg); color: var(--escalation); }
+      .badge.dispute { background: var(--dispute-bg); color: var(--dispute); }
+      .badge.degraded { background: var(--warning-bg); color: var(--warning); }
+      .badge.low { background: var(--warning-bg); color: var(--warning); }
+      .badge.high { background: var(--success-bg); color: var(--success); }
       .badge.none { background: var(--bg-surface); color: var(--text-tertiary); }
+      .badge.ack { background: var(--accent-bg); color: var(--accent); }
 
-      /* --- Timeline --- */
+      /* ── Drill-down ─────────────────────────── */
+      .drill-down {
+        display: none;
+        padding: var(--space-md) var(--space-lg);
+        background: var(--bg-surface);
+        border-bottom: 1px solid var(--border-default);
+        animation: fadeUp 300ms var(--transition);
+      }
+      .drill-down.open { display: table-row; }
+      .drill-down td { padding: var(--space-md); }
+      .drill-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: var(--space-md);
+      }
+      .drill-field label {
+        font-size: 0.625rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--text-tertiary);
+        display: block;
+        margin-bottom: 2px;
+      }
+      .drill-field .drill-val {
+        font-size: 0.8125rem;
+        color: var(--text-primary);
+        word-break: break-word;
+      }
+      .drill-snippet {
+        background: var(--bg-elevated);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        padding: var(--space-md);
+        font-size: 0.8125rem;
+        color: var(--text-secondary);
+        line-height: 1.6;
+        margin-top: var(--space-sm);
+        max-height: 120px;
+        overflow-y: auto;
+      }
+
+      /* ── Timeline ───────────────────────────── */
       .timeline { max-height: 560px; overflow-y: auto; }
-      .timeline-item { border-left: 2px solid var(--border-default); padding: var(--space-sm) 0 var(--space-md) var(--space-md); margin-left: var(--space-sm); position: relative; }
+      .timeline-item {
+        border-left: 2px solid var(--border-default);
+        padding: var(--space-sm) 0 var(--space-md) var(--space-md);
+        margin-left: var(--space-sm);
+        position: relative;
+        transition: border-color 200ms var(--transition);
+      }
+      .timeline-item:hover { border-left-color: var(--accent); }
       .timeline-item::before {
-        content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-primary);
-        position: absolute; left: -5px; top: 12px;
+        content: '';
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--accent);
+        position: absolute;
+        left: -5px;
+        top: 12px;
+        box-shadow: 0 0 4px var(--accent);
       }
       .timeline-head { display: flex; justify-content: space-between; gap: var(--space-sm); align-items: flex-start; }
-      .timeline-subject { font-size: 0.8125rem; font-weight: 500; }
-      .timeline-meta { color: var(--text-tertiary); font-size: 0.75rem; font-family: 'JetBrains Mono', monospace; margin-top: 2px; }
+      .timeline-subject { font-size: 0.8125rem; font-weight: 600; }
+      .timeline-meta {
+        color: var(--text-tertiary);
+        font-size: 0.6875rem;
+        font-family: 'JetBrains Mono', monospace;
+        margin-top: 2px;
+      }
 
-      /* --- Manager List --- */
-      .manager-item { display: grid; grid-template-columns: 1fr auto; gap: var(--space-sm); padding: 10px 0; border-bottom: 1px solid var(--border-subtle); }
+      /* ── Manager List ───────────────────────── */
+      .manager-item {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: var(--space-sm);
+        padding: 12px 0;
+        border-bottom: 1px solid var(--border-subtle);
+        transition: background 200ms var(--transition);
+      }
       .manager-item:last-child { border-bottom: 0; }
-      .manager-name { font-size: 0.8125rem; font-weight: 500; }
-      .manager-email { font-size: 0.75rem; color: var(--text-tertiary); }
-      .manager-count { font-size: 1rem; font-weight: 700; color: var(--accent-primary); }
+      .manager-item:hover { background: var(--bg-surface); border-radius: var(--radius-sm); padding-left: var(--space-sm); padding-right: var(--space-sm); margin: 0 calc(-1 * var(--space-sm)); }
+      .manager-name { font-size: 0.8125rem; font-weight: 600; }
+      .manager-email { font-size: 0.6875rem; color: var(--text-tertiary); }
+      .manager-count {
+        font-size: 1.25rem;
+        font-weight: 800;
+        color: var(--accent);
+        font-family: 'JetBrains Mono', monospace;
+      }
 
-      /* --- Status pills --- */
+      /* ── Status pills ───────────────────────── */
       .status-row { display: flex; gap: var(--space-sm); flex-wrap: wrap; }
-      .pill { border: 1px solid var(--border-default); border-radius: var(--radius-full); padding: 6px 12px; font-size: 0.75rem; background: var(--bg-surface); color: var(--text-secondary); }
+      .pill {
+        border: 1px solid var(--border-default);
+        border-radius: var(--radius-full);
+        padding: 6px 14px;
+        font-size: 0.6875rem;
+        font-weight: 500;
+        background: var(--bg-surface);
+        color: var(--text-secondary);
+        transition: all 200ms var(--transition);
+      }
+      .pill:hover { border-color: var(--accent); color: var(--text-primary); }
 
-      /* --- Controls --- */
-      .inline-controls { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-md); gap: var(--space-sm); flex-wrap: wrap; }
-      .inline-controls label { font-size: 0.8125rem; color: var(--text-secondary); display: flex; gap: var(--space-sm); align-items: center; cursor: pointer; }
+      /* ── Controls ────────────────────────────── */
+      .inline-controls {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: var(--space-md);
+        gap: var(--space-sm);
+        flex-wrap: wrap;
+      }
       .page-controls { display: flex; gap: var(--space-sm); align-items: center; }
-      .page-controls .btn { padding: 4px 10px; font-size: 0.75rem; }
-      .page-info { font-size: 0.75rem; color: var(--text-tertiary); font-family: 'JetBrains Mono', monospace; }
+      .page-controls .btn { padding: 4px 12px; font-size: 0.75rem; }
+      .page-info {
+        font-size: 0.6875rem;
+        color: var(--text-tertiary);
+        font-family: 'JetBrains Mono', monospace;
+        font-weight: 500;
+      }
 
-      /* --- Loading skeleton --- */
+      /* ── Loading skeleton ───────────────────── */
       .skeleton {
-        background: var(--shimmer-bg);
+        background: linear-gradient(90deg, var(--bg-surface) 25%, var(--bg-surface-hover) 50%, var(--bg-surface) 75%);
         background-size: 200% 100%;
         animation: shimmer 1.5s ease infinite;
         border-radius: var(--radius-sm);
       }
-      .skeleton-kpi { height: 90px; }
+      .skeleton-kpi { height: 120px; }
       .skeleton-chart { height: 160px; }
-      .skeleton-row { height: 36px; margin-bottom: var(--space-sm); }
 
-      /* --- Toast --- */
-      .toast-container { position: fixed; bottom: var(--space-lg); right: var(--space-lg); z-index: 1000; display: flex; flex-direction: column; gap: var(--space-sm); }
+      /* ── Toast ───────────────────────────────── */
+      .toast-container {
+        position: fixed;
+        bottom: var(--space-lg);
+        right: var(--space-lg);
+        z-index: 1000;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-sm);
+      }
       .toast {
         background: var(--bg-elevated);
-        border: 1px solid var(--status-error);
+        border: 1px solid var(--escalation);
         border-radius: var(--radius-sm);
-        padding: var(--space-md);
+        padding: var(--space-md) var(--space-lg);
         color: var(--text-primary);
         font-size: 0.8125rem;
         box-shadow: var(--shadow-lg);
-        animation: fadeUp 300ms ease;
+        animation: fadeUp 300ms var(--transition);
         max-width: 360px;
+        backdrop-filter: var(--blur);
+        -webkit-backdrop-filter: var(--blur);
       }
 
-      /* --- Animations --- */
+      /* ── Animations ─────────────────────────── */
       @keyframes fadeUp {
         from { opacity: 0; transform: translateY(8px); }
         to { opacity: 1; transform: translateY(0); }
@@ -222,6 +493,10 @@
         0% { background-position: -200% 0; }
         100% { background-position: 200% 0; }
       }
+      @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.5; }
+      }
       @media (prefers-reduced-motion: reduce) {
         *, *::before, *::after {
           animation-duration: 0.01ms !important;
@@ -230,9 +505,19 @@
         }
       }
 
-      /* --- Responsive --- */
+      /* ── Print Stylesheet ───────────────────── */
+      @media print {
+        body { background: #fff; color: #000; padding: 10px; }
+        .topbar .actions, .filter-bar, .btn, .page-controls, .toast-container { display: none !important; }
+        .card, .kpi-card { box-shadow: none; border: 1px solid #ddd; break-inside: avoid; page-break-inside: avoid; }
+        .kpi-value { font-size: 1.5rem; }
+        .shell { max-width: 100%; }
+        .kpis { grid-template-columns: repeat(4, 1fr); }
+      }
+
+      /* ── Responsive ─────────────────────────── */
       @media (max-width: 1279px) {
-        .kpis { grid-template-columns: repeat(4, minmax(130px, 1fr)); }
+        .kpis { grid-template-columns: repeat(2, 1fr); }
       }
       @media (max-width: 1099px) {
         .grid-main, .grid-2 { grid-template-columns: 1fr; }
@@ -240,36 +525,72 @@
       @media (max-width: 767px) {
         body { padding: var(--space-md); }
         .topbar { flex-direction: column; align-items: flex-start; }
-        .kpis { grid-template-columns: 1fr 1fr; }
-        .card { padding: var(--space-md); }
+        .kpis { grid-template-columns: 1fr; }
+        .card, .kpi-card { padding: var(--space-md); }
+        .kpi-value { font-size: 2rem; }
+        .filter-bar { flex-direction: column; align-items: stretch; position: static; }
+        .drill-grid { grid-template-columns: 1fr; }
       }
 
-      /* --- Focus indicators --- */
-      a:focus-visible, button:focus-visible, input:focus-visible {
-        outline: 2px solid var(--accent-primary);
+      /* ── Focus ───────────────────────────────── */
+      a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+        outline: 2px solid var(--accent);
         outline-offset: 2px;
       }
-
-      /* --- Live region --- */
       .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
     </style>
   </head>
   <body>
     <div class="shell" id="app">
+      <!-- Topbar -->
       <div class="topbar">
         <div class="brand">
-          <h1>Escalation Sentinel</h1>
-          <small id="generatedAt">Loading dashboard...</small>
+          <div>
+            <h1><span class="health-dot ok" id="healthDot" title="All spokes healthy"></span>Escalation Sentinel</h1>
+            <small id="generatedAt">Loading dashboard...</small>
+          </div>
         </div>
         <div class="actions">
+          <button class="btn" id="csvBtn" title="Export incidents to CSV">&#x2913; CSV</button>
+          <button class="btn" id="printBtn" title="Print / PDF">&#x1f5b6; Print</button>
           <button class="btn" id="themeBtn" aria-label="Toggle light/dark theme">Theme</button>
           <button class="btn" id="refreshBtn" aria-label="Refresh dashboard data">Refresh</button>
           <button class="btn" id="tvBtn" aria-label="Toggle fullscreen TV mode">TV Mode</button>
         </div>
       </div>
 
+      <!-- Filter Bar -->
+      <div class="filter-bar" id="filterBar">
+        <div class="filter-group">
+          <span class="filter-label">Manager</span>
+          <select id="filterManager"><option value="">All Managers</option></select>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">Severity</span>
+          <select id="filterSeverity">
+            <option value="">All</option>
+            <option value="escalation">Escalation</option>
+            <option value="dispute">Dispute</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">From</span>
+          <input type="date" id="filterDateFrom" />
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">To</span>
+          <input type="date" id="filterDateTo" />
+        </div>
+        <button class="btn btn-accent" id="applyFilters">Apply</button>
+        <button class="btn" id="clearFilters">Clear</button>
+        <div class="filter-spacer"></div>
+        <span class="page-info" id="filterSummary"></span>
+      </div>
+
+      <!-- KPIs -->
       <section class="kpis" id="kpiGrid" aria-label="Key performance indicators"></section>
 
+      <!-- Charts -->
       <section class="grid-2">
         <article class="card" id="trendCard">
           <h2 class="panel-title">7-Day Signal Trend</h2>
@@ -292,15 +613,16 @@
         </article>
       </section>
 
+      <!-- Active Incidents -->
       <section class="grid-main">
         <article class="card" id="incidentCard">
           <h2 class="panel-title">Active Incidents</h2>
           <div class="inline-controls">
-            <label><input type="checkbox" id="lowFilter" /> Show low-confidence only</label>
+            <span class="page-info" id="incidentCount"></span>
             <div class="page-controls">
-              <button class="btn" id="prevPage" aria-label="Previous page">Prev</button>
+              <button class="btn" id="prevPage" aria-label="Previous page">&#x25c0; Prev</button>
               <span class="page-info" id="pageInfo">-</span>
-              <button class="btn" id="nextPage" aria-label="Next page">Next</button>
+              <button class="btn" id="nextPage" aria-label="Next page">Next &#x25b6;</button>
             </div>
           </div>
           <div style="overflow-x:auto;">
@@ -308,7 +630,7 @@
               <thead>
                 <tr>
                   <th scope="col">Time</th>
-                  <th scope="col">Mailbox</th>
+                  <th scope="col">Sender</th>
                   <th scope="col">Manager</th>
                   <th scope="col">Subject</th>
                   <th scope="col">State</th>
@@ -326,6 +648,29 @@
           <div id="timeline" class="timeline"></div>
         </article>
       </section>
+
+      <!-- Incident Groups -->
+      <section>
+        <article class="card" id="incidentGroupsCard">
+          <h2 class="panel-title">Incident Groups by Client Domain</h2>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Domain</th>
+                  <th scope="col">Incidents</th>
+                  <th scope="col">Open</th>
+                  <th scope="col">Latest Subject</th>
+                  <th scope="col">State</th>
+                  <th scope="col">Manager</th>
+                  <th scope="col">Last Alert</th>
+                </tr>
+              </thead>
+              <tbody id="incidentGroupRows"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
     </div>
 
     <div class="toast-container" id="toasts" role="alert" aria-live="polite"></div>
@@ -339,151 +684,162 @@
 
       var state = {
         tv: false,
-        lowOnly: false,
         data: null,
         page: 0,
-        loading: true
+        loading: true,
+        filters: { manager: '', severity: '', dateFrom: '', dateTo: '' },
+        expandedRow: null
       };
 
-      /* ---- Utilities ---- */
+      /* ── Utilities ────────────────────────── */
       function formatNumber(v) { return Number(v || 0).toLocaleString(); }
       function formatDuration(ms) {
-        var m = Math.round((Number(ms || 0) / 1000) / 60);
-        return m ? m + 'm' : '-';
+        var s = Math.round(Number(ms || 0) / 1000);
+        if (s < 60) return s + 's';
+        return Math.round(s / 60) + 'm';
       }
       function relative(iso) {
         var dt = new Date(iso);
-        return isNaN(dt.getTime()) ? '-' : dt.toLocaleString();
+        if (isNaN(dt.getTime())) return '-';
+        var now = new Date();
+        var diff = now - dt;
+        if (diff < 60000) return 'Just now';
+        if (diff < 3600000) return Math.round(diff / 60000) + 'm ago';
+        if (diff < 86400000) return Math.round(diff / 3600000) + 'h ago';
+        return dt.toLocaleDateString() + ' ' + dt.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+      }
+      function shortDate(iso) {
+        var dt = new Date(iso);
+        return isNaN(dt.getTime()) ? '-' : dt.toLocaleDateString([], {month: 'short', day: 'numeric'});
       }
 
-      /* ---- Safe DOM builder ---- */
+      /* ── Safe DOM ──────────────────────────── */
       function el(tag, attrs, children) {
         var node = document.createElement(tag);
         if (attrs) {
           Object.keys(attrs).forEach(function(key) {
-            if (key === 'textContent') {
-              node.textContent = attrs[key];
-            } else if (key === 'className') {
-              node.className = attrs[key];
-            } else if (key === 'style' && typeof attrs[key] === 'object') {
-              Object.keys(attrs[key]).forEach(function(prop) {
-                node.style[prop] = attrs[key][prop];
-              });
+            if (key === 'textContent') { node.textContent = attrs[key]; }
+            else if (key === 'className') { node.className = attrs[key]; }
+            else if (key === 'style' && typeof attrs[key] === 'object') {
+              Object.keys(attrs[key]).forEach(function(p) { node.style[p] = attrs[key][p]; });
             } else if (key.indexOf('on') === 0) {
               node.addEventListener(key.slice(2).toLowerCase(), attrs[key]);
-            } else {
-              node.setAttribute(key, attrs[key]);
-            }
+            } else { node.setAttribute(key, attrs[key]); }
           });
         }
         if (children) {
-          (Array.isArray(children) ? children : [children]).forEach(function(child) {
-            if (child == null) return;
-            if (typeof child === 'string' || typeof child === 'number') {
-              node.appendChild(document.createTextNode(String(child)));
-            } else {
-              node.appendChild(child);
-            }
+          (Array.isArray(children) ? children : [children]).forEach(function(c) {
+            if (c == null) return;
+            node.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
           });
         }
         return node;
       }
+      function clearNode(n) { while (n.firstChild) n.removeChild(n.firstChild); }
 
-      function clearNode(node) {
-        while (node.firstChild) node.removeChild(node.firstChild);
-      }
-
-      /* ---- Loading skeletons ---- */
+      /* ── Loading ────────────────────────────── */
       function showLoading() {
         var kpiGrid = document.getElementById('kpiGrid');
         clearNode(kpiGrid);
-        for (var i = 0; i < 8; i++) {
-          kpiGrid.appendChild(el('div', {className: 'card skeleton skeleton-kpi', style: {animationDelay: (i * 60) + 'ms'}}));
+        for (var i = 0; i < 4; i++) {
+          kpiGrid.appendChild(el('div', {className: 'kpi-card skeleton skeleton-kpi', style: {animationDelay: (i * 80) + 'ms'}}));
         }
-        ['trend', 'riskWeek'].forEach(function(id) {
-          var target = document.getElementById(id);
-          clearNode(target);
-          target.appendChild(el('div', {className: 'skeleton skeleton-chart', style: {width: '100%'}}));
-        });
       }
 
-      /* ---- Toast notifications ---- */
-      function showToast(message) {
-        var container = document.getElementById('toasts');
-        var toast = el('div', {className: 'toast', role: 'alert'}, [message]);
-        container.appendChild(toast);
-        setTimeout(function() {
-          if (toast.parentNode) toast.parentNode.removeChild(toast);
-        }, 5000);
+      /* ── Toast ──────────────────────────────── */
+      function showToast(msg) {
+        var c = document.getElementById('toasts');
+        var t = el('div', {className: 'toast', role: 'alert'}, [msg]);
+        c.appendChild(t);
+        setTimeout(function() { if (t.parentNode) t.parentNode.removeChild(t); }, 5000);
       }
 
-      /* ---- KPI rendering ---- */
+      /* ── Health Indicator ───────────────────── */
+      function setHealthIndicator(spokeHealth) {
+        var dot = document.getElementById('healthDot');
+        if (!spokeHealth || !spokeHealth.length) {
+          dot.className = 'health-dot warn';
+          dot.title = 'No spoke data';
+          return;
+        }
+        var staleCount = spokeHealth.filter(function(s) { return s.health === 'stale'; }).length;
+        var warnCount = spokeHealth.filter(function(s) { return s.health === 'warning'; }).length;
+        if (staleCount > 0) {
+          dot.className = 'health-dot error';
+          dot.title = staleCount + ' stale spoke(s) detected!';
+        } else if (warnCount > 0) {
+          dot.className = 'health-dot warn';
+          dot.title = warnCount + ' spoke(s) with warnings';
+        } else {
+          dot.className = 'health-dot ok';
+          dot.title = 'All ' + spokeHealth.length + ' spoke(s) healthy';
+        }
+      }
+
+      /* ── KPIs ──────────────────────────────── */
       function setKpis(k) {
         var cards = [
-          {title: 'Escalations Today', value: formatNumber(k.escalations_today), sub: 'Highest-risk signals'},
-          {title: 'Disputes Today', value: formatNumber(k.disputes_today), sub: 'Confirmed disputes'},
-          {title: 'Revenue-Risk Open', value: formatNumber(k.revenue_risk_open), sub: 'Open dispute+escalation'},
-          {title: 'Detect \u2192 Chat', value: formatDuration(k.median_detect_to_chat_ms), sub: 'Median alert latency'},
-          {title: 'Ignored (24h)', value: formatNumber(k.ignored_24h), sub: 'Degraded: ' + formatNumber(k.degraded_24h)},
-          {title: 'Low Confidence', value: formatNumber(k.low_confidence_24h), sub: 'Fallback without To/Cc'},
-          {title: 'Top Manager (8w)', value: formatNumber(k.top_manager_risk_8w), sub: k.top_manager_name_8w || 'Unassigned'},
-          {title: 'Unassigned Risk', value: formatNumber(k.unassigned_risk_8w), sub: 'Needs mapping'}
+          {title: 'Escalations Today', value: formatNumber(k.escalations_today), cls: 'esc', sub: 'Highest-risk signals'},
+          {title: 'Disputes Today', value: formatNumber(k.disputes_today), cls: 'dis', sub: 'Active disputes'},
+          {title: 'Revenue Risk Open', value: formatNumber(k.revenue_risk_open), cls: 'risk', sub: 'Open dispute + escalation'},
+          {title: 'Detect \u2192 Chat', value: formatDuration(k.median_detect_to_chat_ms), cls: '', sub: 'Median alert latency'}
         ];
 
         var grid = document.getElementById('kpiGrid');
         clearNode(grid);
         cards.forEach(function(c, i) {
           grid.appendChild(
-            el('article', {className: 'card', style: {animationDelay: (i * 60) + 'ms'}}, [
+            el('article', {className: 'kpi-card', style: {animationDelay: (i * 80) + 'ms'}}, [
               el('div', {className: 'kpi-title', textContent: c.title}),
-              el('div', {className: 'kpi-value', textContent: c.value}),
+              el('div', {className: 'kpi-value' + (c.cls ? ' ' + c.cls : ''), textContent: c.value}),
               el('div', {className: 'kpi-sub', textContent: c.sub})
             ])
           );
         });
       }
 
-      /* ---- Bar chart ---- */
-      function drawBars(targetId, rows, keyLabel, keyValue, titleFn) {
+      /* ── Bar Charts ─────────────────────────── */
+      function drawBars(targetId, rows, keyLabel, keyValue, barClass, titleFn) {
         var root = document.getElementById(targetId);
         clearNode(root);
         if (!rows || !rows.length) {
-          root.appendChild(el('span', {className: 'bar-label', textContent: 'No data.'}));
+          root.appendChild(el('span', {className: 'bar-label', textContent: 'No data yet.'}));
           return;
         }
         var max = Math.max(1, Math.max.apply(null, rows.map(function(r) { return Number(r[keyValue] || 0); })));
         rows.forEach(function(r, i) {
           var v = Number(r[keyValue] || 0);
-          var h = Math.max(4, Math.round((v / max) * 110));
+          var h = Math.max(4, Math.round((v / max) * 120));
           root.appendChild(
             el('div', {className: 'bar-wrap'}, [
-              el('div', {className: 'bar', title: titleFn(r), style: {height: h + 'px', animationDelay: (i * 40) + 'ms'}}),
-              el('div', {className: 'bar-label', textContent: r[keyLabel]})
+              el('div', {className: 'bar-count', textContent: v > 0 ? v : ''}),
+              el('div', {className: 'bar ' + barClass, title: titleFn(r), style: {height: h + 'px', animationDelay: (i * 50) + 'ms'}}),
+              el('div', {className: 'bar-label', textContent: typeof r[keyLabel] === 'string' && r[keyLabel].length > 10 ? shortDate(r[keyLabel]) : (r[keyLabel] || '')})
             ])
           );
         });
       }
 
       function setTrend(rows) {
-        var withTotal = (rows || []).map(function(r) {
-          return {date: r.date, disputes: r.disputes || 0, escalations: r.escalations || 0, total: Number(r.disputes || 0) + Number(r.escalations || 0)};
+        var data = (rows || []).map(function(r) {
+          return {date: r.date, total: Number(r.disputes || 0) + Number(r.escalations || 0), disputes: r.disputes || 0, escalations: r.escalations || 0};
         });
-        drawBars('trend', withTotal, 'date', 'total', function(r) { return r.date + ' | D:' + r.disputes + ' E:' + r.escalations; });
+        drawBars('trend', data, 'date', 'total', 'mixed-bar', function(r) { return r.date + ' | D:' + r.disputes + ' E:' + r.escalations; });
       }
 
       function setRiskPerWeek(rows) {
-        drawBars('riskWeek', rows, 'week_key', 'count', function(r) { return r.week_key + ' | ' + r.count; });
+        drawBars('riskWeek', rows, 'week_key', 'count', 'escalation-bar', function(r) { return r.week_key + ' | ' + r.count; });
       }
 
-      /* ---- Risk per manager ---- */
+      /* ── Risk per Manager ───────────────────── */
       function setRiskPerManager(rows) {
         var root = document.getElementById('riskManager');
         clearNode(root);
         if (!rows || !rows.length) {
-          root.appendChild(el('div', {className: 'bar-label', textContent: 'No manager risk yet.'}));
+          root.appendChild(el('div', {className: 'bar-label', textContent: 'No manager risk data yet.'}));
           return;
         }
-        rows.slice(0, 12).forEach(function(r) {
+        rows.slice(0, 10).forEach(function(r) {
           root.appendChild(
             el('div', {className: 'manager-item'}, [
               el('div', null, [
@@ -496,13 +852,29 @@
         });
       }
 
-      /* ---- Incident table with pagination ---- */
+      /* ── Filtering Logic ────────────────────── */
       function getFilteredIncidents() {
         var rows = (state.data && state.data.active_incidents) ? state.data.active_incidents : [];
-        if (!state.lowOnly) return rows;
-        return rows.filter(function(r) { return (r.recipient_confidence || '').toLowerCase() === 'low'; });
+        var f = state.filters;
+
+        return rows.filter(function(r) {
+          if (f.manager && (r.manager_name || 'Unassigned') !== f.manager) return false;
+          if (f.severity && (r.state || '') !== f.severity) return false;
+          if (f.dateFrom) {
+            var d = new Date(r.alerted_at || 0);
+            if (d < new Date(f.dateFrom)) return false;
+          }
+          if (f.dateTo) {
+            var d2 = new Date(r.alerted_at || 0);
+            var toDate = new Date(f.dateTo);
+            toDate.setHours(23, 59, 59, 999);
+            if (d2 > toDate) return false;
+          }
+          return true;
+        });
       }
 
+      /* ── Active Incidents Table + Drill-down ── */
       function setActiveIncidents() {
         var rows = getFilteredIncidents();
         var totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
@@ -511,30 +883,38 @@
 
         var start = state.page * PAGE_SIZE;
         var pageRows = rows.slice(start, start + PAGE_SIZE);
-
         var body = document.getElementById('incidentRows');
         clearNode(body);
 
+        document.getElementById('incidentCount').textContent = rows.length + ' incident' + (rows.length !== 1 ? 's' : '') + (state.filters.manager || state.filters.severity || state.filters.dateFrom || state.filters.dateTo ? ' (filtered)' : '');
+
         if (!pageRows.length) {
-          var emptyRow = el('tr', null, [
-            el('td', {colspan: '7', className: 'bar-label', style: {textAlign: 'center', padding: '24px'}}, ['No incidents for selected filter.'])
-          ]);
-          body.appendChild(emptyRow);
+          body.appendChild(el('tr', null, [
+            el('td', {colspan: '7', className: 'bar-label', style: {textAlign: 'center', padding: '32px'}}, ['No incidents match the current filters.'])
+          ]));
         } else {
-          pageRows.forEach(function(r) {
+          pageRows.forEach(function(r, idx) {
             var stateClass = r.state === 'escalation' ? 'escalation' : 'dispute';
             var confClass = (r.recipient_confidence || '') === 'low' ? 'low' : ((r.recipient_confidence || '') === 'high' ? 'high' : 'none');
-            body.appendChild(
-              el('tr', null, [
-                el('td', {textContent: relative(r.alerted_at), style: {fontFamily: "'JetBrains Mono', monospace", fontSize: '0.75rem'}}),
-                el('td', {textContent: r.mailbox_id || ''}),
-                el('td', {textContent: r.manager_name || 'Unassigned'}),
-                el('td', {textContent: r.subject || '', style: {maxWidth: '260px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}),
-                el('td', null, [el('span', {className: 'badge ' + stateClass, textContent: (r.state || '').toUpperCase()})]),
-                el('td', null, [el('span', {className: 'badge ' + confClass, textContent: (r.recipient_confidence || 'none').toUpperCase()})]),
-                el('td', {textContent: r.status || ''})
-              ])
-            );
+            var statusBadge = r.status === 'ACK_OPEN' ? 'ack' : (r.status === 'ESCALATED' ? 'escalation' : '');
+            var rowId = 'row-' + (start + idx);
+
+            var row = el('tr', {className: 'clickable', id: rowId, onClick: function() { toggleDrillDown(r, rowId); }}, [
+              el('td', {textContent: relative(r.alerted_at), style: {fontFamily: "'JetBrains Mono', monospace", fontSize: '0.6875rem'}}),
+              el('td', {textContent: r.sender || '', style: {maxWidth: '160px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}),
+              el('td', {textContent: r.manager_name || 'Unassigned'}),
+              el('td', {textContent: r.subject || '', style: {maxWidth: '240px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}),
+              el('td', null, [el('span', {className: 'badge ' + stateClass, textContent: (r.state || '').toUpperCase()})]),
+              el('td', null, [el('span', {className: 'badge ' + confClass, textContent: (r.recipient_confidence || 'none').toUpperCase()})]),
+              el('td', null, [el('span', {className: statusBadge ? 'badge ' + statusBadge : '', textContent: r.status || ''})])
+            ]);
+            body.appendChild(row);
+
+            // Drill-down row (hidden by default)
+            var drillRow = el('tr', {className: 'drill-down', id: rowId + '-drill'}, [
+              el('td', {colspan: '7'}, [buildDrillDown(r)])
+            ]);
+            body.appendChild(drillRow);
           });
         }
 
@@ -543,11 +923,66 @@
         document.getElementById('nextPage').disabled = state.page >= totalPages - 1;
       }
 
-      /* ---- Timeline ---- */
+      function buildDrillDown(r) {
+        var fields = [
+          {label: 'Incident ID', val: r.incident_id || '-'},
+          {label: 'Sender Domain', val: r.sender_domain || '-'},
+          {label: 'Rule Score', val: r.rule_score || '-'},
+          {label: 'Matched Rules', val: r.matched_rules || '-'},
+          {label: 'API Label', val: r.api_label || '-'},
+          {label: 'API Confidence', val: r.api_confidence || '-'},
+          {label: 'Last Action', val: (r.action || '-') + (r.action_by ? ' by ' + r.action_by : '')},
+          {label: 'Email Escalated', val: r.email_escalated_at || 'No'}
+        ];
+
+        var grid = el('div', {className: 'drill-grid'});
+        fields.forEach(function(f) {
+          grid.appendChild(el('div', {className: 'drill-field'}, [
+            el('label', {textContent: f.label}),
+            el('div', {className: 'drill-val', textContent: String(f.val)})
+          ]));
+        });
+
+        var container = el('div', null, [grid]);
+
+        if (r.redacted_snippet) {
+          container.appendChild(el('div', {className: 'drill-field', style: {marginTop: '12px'}}, [
+            el('label', {textContent: 'Email Snippet'}),
+            el('div', {className: 'drill-snippet', textContent: r.redacted_snippet})
+          ]));
+        }
+
+        return container;
+      }
+
+      function toggleDrillDown(r, rowId) {
+        var drillEl = document.getElementById(rowId + '-drill');
+        if (!drillEl) return;
+
+        if (state.expandedRow === rowId) {
+          drillEl.classList.remove('open');
+          state.expandedRow = null;
+        } else {
+          // Close previously open
+          if (state.expandedRow) {
+            var prev = document.getElementById(state.expandedRow + '-drill');
+            if (prev) prev.classList.remove('open');
+          }
+          drillEl.classList.add('open');
+          state.expandedRow = rowId;
+        }
+      }
+
+      /* ── Timeline ──────────────────────────── */
       function getFilteredTimeline() {
         var rows = (state.data && state.data.timeline) ? state.data.timeline : [];
-        if (!state.lowOnly) return rows;
-        return rows.filter(function(r) { return (r.recipient_confidence || '').toLowerCase() === 'low'; });
+        var f = state.filters;
+        if (!f.manager && !f.severity) return rows;
+        return rows.filter(function(r) {
+          if (f.manager && (r.manager_name || 'Unassigned') !== f.manager) return false;
+          if (f.severity && (r.state || '') !== f.severity) return false;
+          return true;
+        });
       }
 
       function setTimeline() {
@@ -555,19 +990,18 @@
         var root = document.getElementById('timeline');
         clearNode(root);
         if (!rows.length) {
-          root.appendChild(el('div', {className: 'bar-label', textContent: 'No timeline events for selected filter.'}));
+          root.appendChild(el('div', {className: 'bar-label', textContent: 'No timeline events.'}));
           return;
         }
         rows.forEach(function(r) {
           var s = (r.state || '').toUpperCase() || 'NONE';
           var badgeClass = s === 'ESCALATION' ? 'escalation' : 'dispute';
-          var conf = (r.recipient_confidence || 'none').toUpperCase();
           var children = [
             el('div', {className: 'timeline-head'}, [
               el('span', {className: 'timeline-subject', textContent: r.subject || '(no subject)'}),
               el('span', {className: 'badge ' + badgeClass, textContent: s})
             ]),
-            el('div', {className: 'timeline-meta', textContent: relative(r.timestamp) + ' \u2022 ' + (r.manager_name || 'Unassigned') + ' \u2022 ' + conf + ' \u2022 ' + (r.reason || '')})
+            el('div', {className: 'timeline-meta', textContent: relative(r.timestamp) + ' \u2022 ' + (r.manager_name || 'Unassigned') + ' \u2022 ' + (r.reason || '')})
           ];
           if (r.degraded) {
             children.push(el('span', {className: 'badge degraded', textContent: 'DEGRADED', style: {marginTop: '4px'}}));
@@ -576,14 +1010,42 @@
         });
       }
 
-      /* ---- Status pills ---- */
+      /* ── Incident Groups ────────────────────── */
+      function setIncidentGroups(groups) {
+        var body = document.getElementById('incidentGroupRows');
+        clearNode(body);
+        if (!groups || !groups.length) {
+          body.appendChild(el('tr', null, [
+            el('td', {colspan: '7', className: 'bar-label', style: {textAlign: 'center', padding: '24px'}}, ['No incident groups yet.'])
+          ]));
+          return;
+        }
+        groups.forEach(function(g) {
+          var stateClass = (g.latest_state || '') === 'escalation' ? 'escalation' : 'dispute';
+          body.appendChild(
+            el('tr', null, [
+              el('td', {textContent: g.sender_domain || '', style: {fontWeight: '600'}}),
+              el('td', {textContent: formatNumber(g.incident_count), style: {fontFamily: "'JetBrains Mono', monospace", fontWeight: '700'}}),
+              el('td', {textContent: formatNumber(g.open_incident_count), style: {fontFamily: "'JetBrains Mono', monospace"}}),
+              el('td', {textContent: g.latest_subject || '', style: {maxWidth: '240px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}),
+              el('td', null, [el('span', {className: 'badge ' + stateClass, textContent: (g.latest_state || '').toUpperCase()})]),
+              el('td', {textContent: g.manager_name || 'Unassigned'}),
+              el('td', {textContent: relative(g.latest_alerted_at), style: {fontFamily: "'JetBrains Mono', monospace", fontSize: '0.6875rem'}})
+            ])
+          );
+        });
+      }
+
+      /* ── Status Pills ──────────────────────── */
       function setStatus(kpis, data) {
         var pills = [
-          'Version: ' + ((data.config && data.config.version) || '-'),
-          'Weeks: ' + ((data.config && data.config.week_range_count) || 8),
-          'False Positives (7d): ' + formatNumber(kpis.fp_7d),
+          'v' + ((data.config && data.config.version) || '-'),
+          'FP (7d): ' + formatNumber(kpis.fp_7d),
+          'Ignored (24h): ' + formatNumber(kpis.ignored_24h),
+          'Degraded (24h): ' + formatNumber(kpis.degraded_24h),
+          'Low Conf (24h): ' + formatNumber(kpis.low_confidence_24h),
           'Top: ' + (kpis.top_manager_name_8w || 'Unassigned') + ' (' + formatNumber(kpis.top_manager_risk_8w) + ')',
-          'Generated: ' + relative(data.generated_at)
+          'Unassigned: ' + formatNumber(kpis.unassigned_risk_8w)
         ];
         var row = document.getElementById('statusRow');
         clearNode(row);
@@ -592,30 +1054,103 @@
         });
       }
 
-      /* ---- Main render ---- */
+      /* ── Filter Dropdowns ──────────────────── */
+      function populateFilterDropdowns(data) {
+        var managerSel = document.getElementById('filterManager');
+        // Preserve current selection
+        var currentVal = managerSel.value;
+        clearNode(managerSel);
+        managerSel.appendChild(el('option', {value: '', textContent: 'All Managers'}));
+        (data.unique_managers || []).forEach(function(m) {
+          managerSel.appendChild(el('option', {value: m, textContent: m}));
+        });
+        managerSel.value = currentVal;
+      }
+
+      function updateFilterSummary() {
+        var f = state.filters;
+        var parts = [];
+        if (f.manager) parts.push('Manager: ' + f.manager);
+        if (f.severity) parts.push('State: ' + f.severity);
+        if (f.dateFrom) parts.push('From: ' + f.dateFrom);
+        if (f.dateTo) parts.push('To: ' + f.dateTo);
+        document.getElementById('filterSummary').textContent = parts.length ? parts.join(' | ') : '';
+      }
+
+      /* ── CSV Export ─────────────────────────── */
+      function exportCsv() {
+        var rows = getFilteredIncidents();
+        if (!rows.length) { showToast('No incidents to export.'); return; }
+
+        var headers = ['Incident ID', 'Time', 'Sender', 'Domain', 'Manager', 'Subject', 'State', 'Status', 'Confidence', 'Rule Score', 'API Label', 'API Confidence', 'Matched Rules'];
+        var csvRows = [headers.join(',')];
+
+        rows.forEach(function(r) {
+          csvRows.push([
+            csvEscape(r.incident_id),
+            csvEscape(r.alerted_at),
+            csvEscape(r.sender),
+            csvEscape(r.sender_domain),
+            csvEscape(r.manager_name),
+            csvEscape(r.subject),
+            csvEscape(r.state),
+            csvEscape(r.status),
+            csvEscape(r.recipient_confidence),
+            csvEscape(r.rule_score),
+            csvEscape(r.api_label),
+            csvEscape(r.api_confidence),
+            csvEscape(r.matched_rules)
+          ].join(','));
+        });
+
+        var blob = new Blob([csvRows.join('\n')], {type: 'text/csv;charset=utf-8;'});
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement('a');
+        link.href = url;
+        link.download = 'escalation_sentinel_incidents_' + new Date().toISOString().slice(0, 10) + '.csv';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      }
+
+      function csvEscape(val) {
+        var s = String(val || '');
+        if (s.indexOf(',') >= 0 || s.indexOf('"') >= 0 || s.indexOf('\n') >= 0) {
+          return '"' + s.replace(/"/g, '""') + '"';
+        }
+        return s;
+      }
+
+      /* ── Main Render ────────────────────────── */
       function render(data) {
         state.loading = false;
         if (!data || !data.ok) {
           document.getElementById('generatedAt').textContent = 'Failed to load dashboard data.';
-          showToast('Dashboard data failed to load. Check logs.');
+          showToast('Dashboard data failed to load.');
           return;
         }
 
         state.data = data;
         state.page = 0;
+        state.expandedRow = null;
         document.getElementById('generatedAt').textContent = 'Last refresh: ' + relative(data.generated_at);
         document.getElementById('liveRegion').textContent = 'Dashboard refreshed at ' + relative(data.generated_at);
 
+        setHealthIndicator(data.spoke_health || []);
         setKpis(data.kpis || {});
         setTrend(data.trend || []);
         setRiskPerWeek(data.risk_per_week || []);
         setRiskPerManager(data.risk_per_manager || []);
+        populateFilterDropdowns(data);
         setActiveIncidents();
         setTimeline();
+        setIncidentGroups(data.incident_groups || []);
         setStatus(data.kpis || {}, data);
+        updateFilterSummary();
       }
 
-      /* ---- Refresh ---- */
+      /* ── Refresh ────────────────────────────── */
       function refresh() {
         google.script.run
           .withSuccessHandler(render)
@@ -628,59 +1163,54 @@
           .getDashboardDataForClient();
       }
 
-      /* ---- Auto-refresh with cleanup ---- */
       function startAutoRefresh() {
         stopAutoRefresh();
         refreshTimer = setInterval(refresh, AUTO_REFRESH_MS);
       }
-
       function stopAutoRefresh() {
-        if (refreshTimer) {
-          clearInterval(refreshTimer);
-          refreshTimer = null;
-        }
+        if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
       }
 
       document.addEventListener('visibilitychange', function() {
-        if (document.hidden) {
-          stopAutoRefresh();
-        } else {
-          startAutoRefresh();
-          refresh();
-        }
+        if (document.hidden) { stopAutoRefresh(); }
+        else { startAutoRefresh(); refresh(); }
       });
-
       window.addEventListener('beforeunload', stopAutoRefresh);
 
-      /* ---- Theme persistence ---- */
+      /* ── Theme ──────────────────────────────── */
       function initTheme() {
         try {
           var saved = sessionStorage.getItem('es_theme');
           if (saved === 'light') document.body.classList.add('light');
         } catch (e) {}
       }
-
       function toggleTheme() {
         document.body.classList.toggle('light');
-        try {
-          sessionStorage.setItem('es_theme', document.body.classList.contains('light') ? 'light' : 'dark');
-        } catch (e) {}
+        try { sessionStorage.setItem('es_theme', document.body.classList.contains('light') ? 'light' : 'dark'); } catch (e) {}
       }
 
-      /* ---- Filter persistence ---- */
-      function initFilter() {
+      /* ── Filter Persistence ─────────────────── */
+      function initFilters() {
         try {
-          var saved = sessionStorage.getItem('es_lowOnly');
-          if (saved === 'true') {
-            state.lowOnly = true;
-            document.getElementById('lowFilter').checked = true;
+          var saved = sessionStorage.getItem('es_filters');
+          if (saved) {
+            state.filters = JSON.parse(saved);
+            document.getElementById('filterManager').value = state.filters.manager || '';
+            document.getElementById('filterSeverity').value = state.filters.severity || '';
+            document.getElementById('filterDateFrom').value = state.filters.dateFrom || '';
+            document.getElementById('filterDateTo').value = state.filters.dateTo || '';
           }
         } catch (e) {}
       }
+      function saveFilters() {
+        try { sessionStorage.setItem('es_filters', JSON.stringify(state.filters)); } catch (e) {}
+      }
 
-      /* ---- Event listeners ---- */
+      /* ── Event Listeners ────────────────────── */
       document.getElementById('themeBtn').addEventListener('click', toggleTheme);
       document.getElementById('refreshBtn').addEventListener('click', refresh);
+      document.getElementById('csvBtn').addEventListener('click', exportCsv);
+      document.getElementById('printBtn').addEventListener('click', function() { window.print(); });
       document.getElementById('tvBtn').addEventListener('click', function() {
         if (!document.fullscreenElement) {
           document.documentElement.requestFullscreen().catch(function() {});
@@ -688,25 +1218,45 @@
           document.exitFullscreen();
         }
       });
-      document.getElementById('lowFilter').addEventListener('change', function(e) {
-        state.lowOnly = !!e.target.checked;
+
+      document.getElementById('applyFilters').addEventListener('click', function() {
+        state.filters.manager = document.getElementById('filterManager').value;
+        state.filters.severity = document.getElementById('filterSeverity').value;
+        state.filters.dateFrom = document.getElementById('filterDateFrom').value;
+        state.filters.dateTo = document.getElementById('filterDateTo').value;
         state.page = 0;
-        try { sessionStorage.setItem('es_lowOnly', state.lowOnly ? 'true' : 'false'); } catch (e) {}
+        state.expandedRow = null;
+        saveFilters();
         setActiveIncidents();
         setTimeline();
+        updateFilterSummary();
       });
+
+      document.getElementById('clearFilters').addEventListener('click', function() {
+        state.filters = {manager: '', severity: '', dateFrom: '', dateTo: ''};
+        document.getElementById('filterManager').value = '';
+        document.getElementById('filterSeverity').value = '';
+        document.getElementById('filterDateFrom').value = '';
+        document.getElementById('filterDateTo').value = '';
+        state.page = 0;
+        state.expandedRow = null;
+        saveFilters();
+        setActiveIncidents();
+        setTimeline();
+        updateFilterSummary();
+      });
+
       document.getElementById('prevPage').addEventListener('click', function() {
         if (state.page > 0) { state.page -= 1; setActiveIncidents(); }
       });
       document.getElementById('nextPage').addEventListener('click', function() {
-        var rows = getFilteredIncidents();
-        var totalPages = Math.ceil(rows.length / PAGE_SIZE);
+        var totalPages = Math.ceil(getFilteredIncidents().length / PAGE_SIZE);
         if (state.page < totalPages - 1) { state.page += 1; setActiveIncidents(); }
       });
 
-      /* ---- Boot ---- */
+      /* ── Boot ────────────────────────────────── */
       initTheme();
-      initFilter();
+      initFilters();
       showLoading();
       startAutoRefresh();
       refresh();

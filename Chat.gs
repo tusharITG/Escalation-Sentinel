@@ -28,6 +28,11 @@ function postIncidentToChat_(event, cfg) {
   throw new Error('No chat delivery configuration found. Set chat_space_name or chat_webhook_url.');
 }
 
+function postChatTextMessage_(spaceName, text) {
+  var textMessage = {text: text};
+  return postChatMessageByUserToken_(spaceName, textMessage, 'heartbeat-alert');
+}
+
 function postChatMessageByUserToken_(spaceName, message, threadKey) {
   var normalizedSpace = normalizeChatSpaceName_(spaceName);
   var baseUrl = 'https://chat.googleapis.com/v1/' + normalizedSpace + '/messages';
@@ -105,6 +110,7 @@ function postChatMessageByServiceAccount_(spaceName, message, threadKey, saKeyJs
     return json.name || '';
   }
 
+  console.error('[Chat] SA post failed. code=' + code + ' body=' + (text || '').slice(0, 500));
   throw new Error('[Chat] Service account post failed with code ' + code + ': ' + text);
 }
 
@@ -119,6 +125,12 @@ function getServiceAccountToken_(saKeyJson) {
   var keyData = safeJsonParse_(saKeyJson, null);
   if (!keyData || !keyData.client_email || !keyData.private_key) {
     throw new Error('[Chat] SERVICE_ACCOUNT_KEY is invalid — missing client_email or private_key. Check Script Properties.');
+  }
+
+  // Normalize private_key — copy/paste from JSON often converts \n to literal \\n
+  if (keyData.private_key && keyData.private_key.indexOf('\\n') >= 0 && keyData.private_key.indexOf('\n') < 0) {
+    keyData.private_key = keyData.private_key.replace(/\\n/g, '\n');
+    console.log('[Chat] Normalized private_key newlines (\\\\n → \\n).');
   }
 
   var nowSec = Math.floor(new Date().getTime() / 1000);
@@ -473,8 +485,24 @@ function applyMarkFpAction_(stateRow, actorEmail, cfg, messageName) {
     incident_id: stateRow.incident_id,
     manager_email: stateRow.manager_email || 'unassigned@local',
     manager_name: stateRow.manager_name || 'Unassigned',
-    recipient_confidence: stateRow.recipient_confidence || 'none'
+    recipient_confidence: stateRow.recipient_confidence || 'none',
+    matched_rules: stateRow.matched_rules || '',
+    sender_domain: stateRow.sender_domain || ''
   });
+
+  // FP Feedback Loop: increment FP counts for matched rules and trigger weight decay
+  try {
+    var matchedRulesCsv = stateRow.matched_rules || '';
+    if (matchedRulesCsv) {
+      var matchedRuleIds = matchedRulesCsv.split(',').map(function(r) { return r.trim(); }).filter(function(r) { return !!r; });
+      if (matchedRuleIds.length) {
+        incrementRuleFpCounts_(matchedRuleIds);
+        applyFpWeightDecay_(cfg);
+      }
+    }
+  } catch (fpErr) {
+    console.error('[Chat] FP feedback loop error: ' + (fpErr.message || String(fpErr)));
+  }
 
   logActionAudit_({
     incident_id: stateRow.incident_id,
@@ -655,4 +683,156 @@ function mark_fp(e) {
 
 function undo(e) {
   return handleChatAction_(normalizeAppsScriptChatEvent_(e, 'CARD_CLICKED', ES_CONFIG.ACTION_IDS.UNDO));
+}
+
+// ── Chat Card Delivery Diagnostics ──────────────────────────────────
+
+function debugChatCardDelivery() {
+  var cfg = getRuntimeConfig_();
+  var report = {
+    at: nowIso_(),
+    version: ES_CONFIG.VERSION,
+    chat_space_name: cfg.chat_space_name || '(empty)',
+    chat_webhook_url: cfg.chat_webhook_url ? '(set)' : '(empty)',
+    steps: [],
+    service_account_key_present: false,
+    service_account_key_valid: false,
+    service_account_email: '',
+    token_exchange_ok: false,
+    token_exchange_error: '',
+    card_post_ok: false,
+    card_post_error: '',
+    card_post_response_code: 0,
+    card_post_response_body: '',
+    verdict: ''
+  };
+
+  // Step 1: Check SERVICE_ACCOUNT_KEY presence
+  var saKeyJson = PropertiesService.getScriptProperties().getProperty('SERVICE_ACCOUNT_KEY') || '';
+  report.service_account_key_present = !!saKeyJson;
+  report.steps.push({step: 1, name: 'SERVICE_ACCOUNT_KEY presence', ok: !!saKeyJson});
+
+  if (!saKeyJson) {
+    report.verdict = 'FAIL: SERVICE_ACCOUNT_KEY not set in Script Properties. Cards require service account auth. User token auth only supports text-only messages.';
+    console.log(JSON.stringify(report, null, 2));
+    return report;
+  }
+
+  // Step 2: Validate JSON structure
+  var keyData = safeJsonParse_(saKeyJson, null);
+  if (!keyData) {
+    report.steps.push({step: 2, name: 'JSON parse', ok: false, detail: 'SERVICE_ACCOUNT_KEY is not valid JSON'});
+    report.verdict = 'FAIL: SERVICE_ACCOUNT_KEY is not valid JSON. Ensure it is the full JSON key file content (not just the private key).';
+    console.log(JSON.stringify(report, null, 2));
+    return report;
+  }
+
+  var hasClientEmail = !!keyData.client_email;
+  var hasPrivateKey = !!keyData.private_key;
+  report.service_account_key_valid = hasClientEmail && hasPrivateKey;
+  report.service_account_email = keyData.client_email || '(missing)';
+  report.steps.push({step: 2, name: 'JSON structure', ok: hasClientEmail && hasPrivateKey, detail: 'client_email=' + hasClientEmail + ', private_key=' + hasPrivateKey});
+
+  if (!hasClientEmail || !hasPrivateKey) {
+    report.verdict = 'FAIL: SERVICE_ACCOUNT_KEY JSON is missing ' + (!hasClientEmail ? 'client_email' : 'private_key') + '. Use the full JSON key file from Google Cloud Console.';
+    console.log(JSON.stringify(report, null, 2));
+    return report;
+  }
+
+  // Step 3: Check private_key format
+  var pkNeedsNormalization = keyData.private_key.indexOf('\\n') >= 0 && keyData.private_key.indexOf('\n') < 0;
+  var pkHasHeaders = keyData.private_key.indexOf('-----BEGIN') >= 0;
+  report.steps.push({step: 3, name: 'Private key format', ok: pkHasHeaders, detail: 'has_PEM_headers=' + pkHasHeaders + ', needs_newline_fix=' + pkNeedsNormalization});
+
+  if (!pkHasHeaders) {
+    report.verdict = 'FAIL: private_key does not contain PEM headers (-----BEGIN PRIVATE KEY-----). The key may be truncated or corrupt.';
+    console.log(JSON.stringify(report, null, 2));
+    return report;
+  }
+
+  // Step 4: Token exchange
+  try {
+    CacheService.getScriptCache().remove('sa_chat_token_v1');
+    var token = getServiceAccountToken_(saKeyJson);
+    report.token_exchange_ok = true;
+    report.steps.push({step: 4, name: 'JWT token exchange', ok: true, detail: 'Token acquired (length=' + token.length + ')'});
+  } catch (err) {
+    report.token_exchange_error = err.message || String(err);
+    report.steps.push({step: 4, name: 'JWT token exchange', ok: false, detail: report.token_exchange_error});
+    report.verdict = 'FAIL: Token exchange failed. Check that: (1) Chat API is enabled in GCP, (2) Service account exists and key is not expired, (3) private_key is not corrupted. Error: ' + report.token_exchange_error;
+    console.log(JSON.stringify(report, null, 2));
+    return report;
+  }
+
+  // Step 5: Check chat_space_name
+  if (!cfg.chat_space_name) {
+    report.steps.push({step: 5, name: 'chat_space_name', ok: false, detail: 'Not configured'});
+    report.verdict = 'FAIL: chat_space_name not set in config sheet. Cannot post cards without a target space.';
+    console.log(JSON.stringify(report, null, 2));
+    return report;
+  }
+  report.steps.push({step: 5, name: 'chat_space_name', ok: true, detail: cfg.chat_space_name});
+
+  // Step 6: Post a test card
+  var testCard = {
+    text: '[DEBUG] Escalation Sentinel card delivery test — ' + nowIso_(),
+    cardsV2: [{
+      cardId: 'debug_test_' + new Date().getTime(),
+      card: {
+        header: {
+          title: '✅ Card Delivery Test',
+          subtitle: 'If you see this as a rich card with a header and styled content, service account card delivery is working correctly.'
+        },
+        sections: [{
+          widgets: [
+            {decoratedText: {topLabel: 'Service Account', text: keyData.client_email}},
+            {decoratedText: {topLabel: 'Script Version', text: ES_CONFIG.VERSION}},
+            {decoratedText: {topLabel: 'Tested At', text: nowIso_()}},
+            {textParagraph: {text: '<b>Next steps:</b> Run <code>runLocalSmokeTest()</code> to verify full incident cards with interactive buttons.'}}
+          ]
+        }]
+      }
+    }]
+  };
+
+  var normalizedSpace = normalizeChatSpaceName_(cfg.chat_space_name);
+  var url = 'https://chat.googleapis.com/v1/' + normalizedSpace + '/messages';
+
+  try {
+    var token2 = getServiceAccountToken_(saKeyJson);
+    var resp = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'application/json',
+      headers: {Authorization: 'Bearer ' + token2},
+      muteHttpExceptions: true,
+      payload: JSON.stringify(testCard)
+    });
+    report.card_post_response_code = resp.getResponseCode();
+    report.card_post_response_body = (resp.getContentText() || '').slice(0, 2000);
+    report.card_post_ok = resp.getResponseCode() >= 200 && resp.getResponseCode() < 300;
+
+    if (report.card_post_ok) {
+      report.steps.push({step: 6, name: 'Post test card', ok: true, detail: 'HTTP ' + report.card_post_response_code});
+      report.verdict = 'SUCCESS: Card delivery is working. Check your Chat space for the test card. If you previously saw text-only alerts, they should now render as rich cards.';
+    } else {
+      report.steps.push({step: 6, name: 'Post test card', ok: false, detail: 'HTTP ' + report.card_post_response_code + ': ' + report.card_post_response_body.slice(0, 300)});
+
+      if (report.card_post_response_code === 403) {
+        report.verdict = 'FAIL (403 Forbidden): The Chat app (service account) has not been added to the space "' + cfg.chat_space_name + '". Add the app to the space first: open the space → click the space name → Apps & integrations → Add apps → find your bot.';
+      } else if (report.card_post_response_code === 404) {
+        report.verdict = 'FAIL (404 Not Found): The space "' + cfg.chat_space_name + '" was not found. Verify the chat_space_name config value (format: spaces/AAAA1234).';
+      } else if (report.card_post_response_code === 401) {
+        report.verdict = 'FAIL (401 Unauthorized): The access token was rejected. The service account may not have the chat.bot scope enabled, or Chat API is not enabled in GCP.';
+      } else {
+        report.verdict = 'FAIL: Card post returned HTTP ' + report.card_post_response_code + '. Response: ' + report.card_post_response_body.slice(0, 500);
+      }
+    }
+  } catch (err) {
+    report.card_post_error = err.message || String(err);
+    report.steps.push({step: 6, name: 'Post test card', ok: false, detail: report.card_post_error});
+    report.verdict = 'FAIL: Card post threw an exception: ' + report.card_post_error;
+  }
+
+  console.log(JSON.stringify(report, null, 2));
+  return report;
 }

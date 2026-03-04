@@ -9,7 +9,11 @@ var ES_CONFIG = {
     CONFIG: 'config',
     RULES: 'rules',
     IGNORE_SENDERS: 'ignore_senders',
-    MANAGER_MAP: 'manager_map'
+    MANAGER_MAP: 'manager_map',
+    INCIDENT_GROUPS: 'incident_groups',
+    RULE_FP_STATS: 'rule_fp_stats',
+    HEARTBEATS: 'heartbeats',
+    SPOKES: 'spokes'
   },
   INCIDENT_STATUS: {
     OPEN: 'OPEN',
@@ -70,6 +74,12 @@ var ES_CONFIG = {
     internal_domains: '',
     monitored_addresses: '',
     redaction_max_len: 280,
+    fp_rate_threshold: 0.30,
+    fp_weight_decay_factor: 0.7,
+    fp_min_matches_for_decay: 5,
+    heartbeat_stale_multiplier: 2.5,
+    escalation_email_delay_min: 30,
+    escalation_email_enabled: true,
     enable_dashboard_dark_mode: true,
     enable_tv_mode: true,
     dry_run: false
@@ -105,6 +115,12 @@ var ES_CONFIG = {
     'retention_days',
     'week_range_count',
     'redaction_max_len',
+    'fp_rate_threshold',
+    'fp_weight_decay_factor',
+    'fp_min_matches_for_decay',
+    'heartbeat_stale_multiplier',
+    'escalation_email_delay_min',
+    'escalation_email_enabled',
     'enable_dashboard_dark_mode',
     'enable_tv_mode',
     'dry_run'
@@ -178,6 +194,11 @@ function getRuntimeConfig_() {
   cfg.retention_days = numberOrDefault_(cfg.retention_days, ES_CONFIG.DEFAULTS.retention_days);
   cfg.week_range_count = numberOrDefault_(cfg.week_range_count, ES_CONFIG.DEFAULTS.week_range_count);
   cfg.redaction_max_len = numberOrDefault_(cfg.redaction_max_len, ES_CONFIG.DEFAULTS.redaction_max_len);
+  cfg.fp_rate_threshold = numberOrDefault_(cfg.fp_rate_threshold, ES_CONFIG.DEFAULTS.fp_rate_threshold);
+  cfg.fp_weight_decay_factor = numberOrDefault_(cfg.fp_weight_decay_factor, ES_CONFIG.DEFAULTS.fp_weight_decay_factor);
+  cfg.fp_min_matches_for_decay = numberOrDefault_(cfg.fp_min_matches_for_decay, ES_CONFIG.DEFAULTS.fp_min_matches_for_decay);
+  cfg.heartbeat_stale_multiplier = numberOrDefault_(cfg.heartbeat_stale_multiplier, ES_CONFIG.DEFAULTS.heartbeat_stale_multiplier);
+  cfg.escalation_email_delay_min = numberOrDefault_(cfg.escalation_email_delay_min, ES_CONFIG.DEFAULTS.escalation_email_delay_min);
 
   return cfg;
 }
@@ -254,12 +275,18 @@ function isNumericConfigKey_(key) {
     dedup_ttl_days: true,
     retention_days: true,
     week_range_count: true,
-    redaction_max_len: true
+    redaction_max_len: true,
+    fp_rate_threshold: true,
+    fp_weight_decay_factor: true,
+    fp_min_matches_for_decay: true,
+    heartbeat_stale_multiplier: true,
+    escalation_email_delay_min: true
   }[key] === true;
 }
 
 function isBooleanConfigKey_(key) {
   return {
+    escalation_email_enabled: true,
     enable_dashboard_dark_mode: true,
     enable_tv_mode: true,
     dry_run: true

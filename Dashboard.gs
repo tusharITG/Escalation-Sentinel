@@ -193,6 +193,7 @@ function getDashboardData_() {
         thread_id: r.thread_id,
         subject: r.subject,
         sender: r.last_sender,
+        sender_domain: r.sender_domain || '',
         manager_name: r.manager_name || 'Unassigned',
         manager_email: r.manager_email || 'unassigned@local',
         recipient_confidence: r.recipient_confidence || 'none',
@@ -200,7 +201,13 @@ function getDashboardData_() {
         status: r.incident_status,
         alerted_at: r.last_alerted_at,
         action: r.last_action,
-        action_by: r.last_action_by
+        action_by: r.last_action_by,
+        matched_rules: r.matched_rules || '',
+        redacted_snippet: findEventField_(r.incident_id, events, 'redacted_snippet'),
+        rule_score: findEventField_(r.incident_id, events, 'rule_score'),
+        api_label: findEventField_(r.incident_id, events, 'api_label'),
+        api_confidence: findEventField_(r.incident_id, events, 'api_confidence'),
+        email_escalated_at: r.email_escalated_at || ''
       };
     })
     .sort(function(a, b) { return new Date(b.alerted_at || 0) - new Date(a.alerted_at || 0); })
@@ -218,6 +225,48 @@ function getDashboardData_() {
 
   var topManager = riskPerManager.length ? riskPerManager[0] : {manager_name: 'Unassigned', manager_email: 'unassigned@local', count: 0};
   var unassigned = riskPerManager.filter(function(row) { return row.manager_email === 'unassigned@local'; })[0] || {count: 0};
+
+  // Incident groups by client domain
+  var incidentGroupsRaw = [];
+  try {
+    incidentGroupsRaw = loadSheetObjects_(ss, ES_CONFIG.SHEETS.INCIDENT_GROUPS);
+  } catch (igErr) { /* sheet may not exist yet */ }
+  var incidentGroups = incidentGroupsRaw
+    .filter(function(g) { return Number(g.incident_count || 0) > 0; })
+    .sort(function(a, b) { return Number(b.incident_count || 0) - Number(a.incident_count || 0); })
+    .slice(0, 50);
+
+  // Unique manager names for filter dropdown
+  var uniqueManagers = [];
+  var managerSeen = {};
+  riskPerManager.forEach(function(m) {
+    if (m.manager_name && !managerSeen[m.manager_name]) {
+      uniqueManagers.push(m.manager_name);
+      managerSeen[m.manager_name] = true;
+    }
+  });
+
+  // Spoke health from heartbeats
+  var spokeHealth = [];
+  try {
+    var heartbeatsRaw = loadSheetObjects_(ss, ES_CONFIG.SHEETS.HEARTBEATS);
+    var staleThresholdMs = cfg.poll_interval_min * 60 * 1000 * cfg.heartbeat_stale_multiplier;
+    var nowMs = new Date().getTime();
+    heartbeatsRaw.forEach(function(hb) {
+      var lastBeat = new Date(hb.last_heartbeat_at || 0);
+      var ageMs = isNaN(lastBeat.getTime()) ? Infinity : nowMs - lastBeat.getTime();
+      var health = ageMs > staleThresholdMs ? 'stale' : 'healthy';
+      if (hb.last_run_status && hb.last_run_status !== 'ok' && health !== 'stale') health = 'warning';
+      spokeHealth.push({
+        mailbox_id: hb.mailbox_id || '',
+        health: health,
+        last_heartbeat_at: hb.last_heartbeat_at || '',
+        last_run_status: hb.last_run_status || '',
+        events_delivered: Number(hb.events_delivered || 0),
+        age_min: Math.round(ageMs / 60000)
+      });
+    });
+  } catch (hbErr) { /* non-fatal */ }
 
   return {
     ok: true,
@@ -240,12 +289,25 @@ function getDashboardData_() {
     active_incidents: activeIncidents,
     risk_per_manager: riskPerManager,
     risk_per_week: riskPerWeek,
+    incident_groups: incidentGroups,
+    unique_managers: uniqueManagers,
+    spoke_health: spokeHealth,
     config: {
       version: ES_CONFIG.VERSION,
       tv_mode: !!cfg.enable_tv_mode,
       week_range_count: cfg.week_range_count
     }
   };
+}
+
+function findEventField_(incidentId, events, field) {
+  if (!incidentId) return '';
+  for (var i = events.length - 1; i >= 0; i--) {
+    if (events[i].incident_id === incidentId && events[i][field]) {
+      return events[i][field];
+    }
+  }
+  return '';
 }
 
 function loadSheetObjects_(ss, sheetName) {
